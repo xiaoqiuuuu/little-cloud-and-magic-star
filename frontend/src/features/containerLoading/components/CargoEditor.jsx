@@ -37,7 +37,7 @@ function CargoEditor({
       <div className="cl-section-head">
         <div>
           <h3>货物清单</h3>
-          <p>先正放；末端最多 3 列可重整为全平放，仍放不下才侧放。长、宽、高最多两位小数。</p>
+          <p>先正放；末端最多 5 列可重整为全平放，仍放不下才侧放。长、宽、高最多两位小数。</p>
         </div>
         <span className="cl-count-pill">
           {lines.length} 行 · {validation.totalBoxes} 件
