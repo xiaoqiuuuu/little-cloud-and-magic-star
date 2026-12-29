@@ -234,6 +234,22 @@ const productsWithinTwoColumns = (placements) => {
 };
 
 
+// 已堆放范围内不能出现完全没货的深度空档。
+const depthSpanIsContinuous = (placements) => {
+  if (placements.length === 0) return true;
+  const intervals = placements
+    .map((item) => [item.y, item.y + item.dy])
+    .sort((left, right) => left[0] - right[0] || left[1] - right[1]);
+  let reached = intervals[0][1];
+  for (let index = 1; index < intervals.length; index += 1) {
+    const [start, end] = intervals[index];
+    if (start > reached + 1e-6) return false;
+    reached = Math.max(reached, end);
+  }
+  return true;
+};
+
+
 const resultValue = (placements) => {
   const priorityVolumes = Array.from({ length: MAX_PRIORITY }, () => 0);
   placements.forEach((placement) => {
@@ -284,6 +300,7 @@ const runStrategy = ({
   strategyCount,
   fixedPlacements = [],
   minY = 0,
+  minYByBox = null,
 }) => {
   const { width: W, length: L, height: H } = container;
   const placed = fixedPlacements.slice();
@@ -332,6 +349,11 @@ const runStrategy = ({
     const point = { x, y, z };
     points.push(point);
     pushPoint(point);
+  };
+
+  const minimumYFor = (box) => {
+    const specificMinimum = minYByBox?.get(box.id);
+    return specificMinimum == null ? minY : Math.max(minY, specificMinimum);
   };
 
   addPoint(0, minY, 0);
@@ -464,6 +486,7 @@ const runStrategy = ({
     const orderedPoints = points.slice().sort(strategy.pointComparator);
     for (let pointIndex = 0; pointIndex < orderedPoints.length; pointIndex += 1) {
       const point = orderedPoints[pointIndex];
+      if (point.y < minimumYFor(box)) continue;
       if (point.z > 0 && !topGroups.has(point.z)) continue;
       const best = bestPlacementAtPoint(box, point, orientations);
       if (best) {
@@ -477,7 +500,7 @@ const runStrategy = ({
   const buildTopAlignmentPoints = (box, orientation) => {
     const anchors = new Map();
     const addAnchor = (x, y, z) => {
-      if (x < 0 || y < minY || z < 0) return;
+      if (x < 0 || y < minimumYFor(box) || z < 0) return;
       if (x + orientation.dx > W || y + orientation.dy > L) return;
       if (z + orientation.dz > H) return;
       const key = `${x},${y},${z}`;
@@ -535,6 +558,7 @@ const runStrategy = ({
     let selectedPlacement = null;
     for (let index = 0; index < remainingBoxes.length; index += 1) {
       const box = remainingBoxes[index];
+      if (point.y < minimumYFor(box)) continue;
       const candidate = bestPlacementAtPoint(box, point, box.orientations);
       if (candidate) {
         selectedIndex = index;
@@ -685,14 +709,14 @@ export const packContainer = ({
   }
 
   // 正放余量仍留下侧放箱时，在柜门末端做一次局部重整：
-  // 最多回退 3 个深度列，允许把末尾箱子向柜内移动最多 2 列。
+  // 最多回退 5 个深度列，每件货物向柜内移动最多 3 列。
   // 不参考优先级，优先让这一段全部恢复正放。
   const adjustFlatTail = (currentBest) => {
     if (!currentBest.placements.some((placement) => placement.side)) return null;
     const depthColumns = Array.from(
       new Set(currentBest.placements.map((placement) => placement.y)),
     ).sort((left, right) => left - right);
-    const maxWindow = Math.min(3, depthColumns.length);
+    const maxWindow = Math.min(5, depthColumns.length);
     for (let windowSize = Math.min(2, maxWindow); windowSize <= maxWindow; windowSize += 1) {
       const tailMinY = depthColumns[depthColumns.length - windowSize];
       const tailPlacements = currentBest.placements.filter(
@@ -703,6 +727,16 @@ export const packContainer = ({
         (placement) => placement.y < tailMinY,
       );
       const tailBoxes = tailPlacements.map((placement) => placement.box);
+      const columnIndex = new Map(
+        depthColumns.map((depth, index) => [depth, index]),
+      );
+      const minYByBox = new Map(
+        tailPlacements.map((placement) => {
+          const originalColumn = columnIndex.get(placement.y);
+          const inwardLimit = depthColumns[Math.max(0, originalColumn - 3)];
+          return [placement.box.id, Math.max(tailMinY, inwardLimit)];
+        }),
+      );
       for (
         let strategyIndex = 0;
         strategyIndex < flatTailStrategies.length;
@@ -716,11 +750,13 @@ export const packContainer = ({
           strategyCount: flatTailStrategies.length,
           fixedPlacements,
           minY: tailMinY,
+          minYByBox,
         });
         if (candidate.unplaced.length > 0) continue;
         if (candidate.placements.length !== currentBest.placements.length) continue;
         if (candidate.placements.some((placement) => placement.side)) continue;
         if (!productsWithinTwoColumns(candidate.placements)) continue;
+        if (!depthSpanIsContinuous(candidate.placements)) continue;
         return {
           ...currentBest,
           strategyId: `${currentBest.strategyId}+${candidate.strategyId}`,
@@ -826,6 +862,7 @@ export const packContainer = ({
 
 export const packingInternals = {
   COORD_SCALE,
+  depthSpanIsContinuous,
   productsWithinTwoColumns,
   toCoord,
 };

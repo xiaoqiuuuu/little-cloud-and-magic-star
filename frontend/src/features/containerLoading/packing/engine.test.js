@@ -496,6 +496,48 @@ test('tail adjustment turns final side rotations into flat placements', () => {
 });
 
 
+test('widened five-column tail adjustment removes a side placement beyond three columns', () => {
+  const container = { length: 220, width: 100, height: 110 };
+  const boxes = expandBoxes([
+    line({
+      id: 'a',
+      name: '产品4',
+      quantity: 6,
+      length: 20,
+      width: 60,
+      height: 50,
+      priority: 2,
+    }),
+    line({
+      id: 'b',
+      name: '产品2',
+      quantity: 6,
+      length: 50,
+      width: 40,
+      height: 30,
+      priority: 1,
+    }),
+    line({
+      id: 'c',
+      name: '产品2',
+      quantity: 7,
+      length: 60,
+      width: 40,
+      height: 40,
+      priority: 4,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, boxes.length);
+  assert.equal(result.unplaced.length, 0);
+  assert.ok(result.placements.every((placement) => (
+    placement.orientation === 'normal' || placement.orientation === 'rotated'
+  )));
+  assert.match(result.strategyId, /\+flat-tail-/);
+});
+
+
 test('same product pieces cannot leave two or more empty depth columns between them', () => {
   const item = (name) => ({ name, dimsKey: `${name}-dims` });
   const placement = (y, name) => ({ y, box: item(name) });
@@ -523,6 +565,26 @@ test('same product pieces cannot leave two or more empty depth columns between t
       placement(30, 'A'),
       placement(20, 'B'),
       placement(10, 'C'),
+    ]),
+    false,
+  );
+});
+
+
+test('packed depth span must stay continuous without a fully empty column', () => {
+  const placement = (y, dy) => ({ y, dy });
+  assert.equal(
+    packingInternals.depthSpanIsContinuous([
+      placement(0, 20),
+      placement(20, 20),
+      placement(10, 20),
+    ]),
+    true,
+  );
+  assert.equal(
+    packingInternals.depthSpanIsContinuous([
+      placement(0, 20),
+      placement(30, 20),
     ]),
     false,
   );
