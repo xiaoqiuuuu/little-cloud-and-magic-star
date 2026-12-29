@@ -198,7 +198,7 @@ const buildFirstPage = ({
   const strong = makeElement('strong', '', '说明：');
   note.appendChild(strong);
   note.appendChild(document.createTextNode(
-    '装柜顺序按优先级 1→10 分组；同一优先级内为柜内→柜门、从下到上、从左到右。空间利用率按已装货物外廓体积 ÷ 柜内容积计算。结果由确定性启发式算法生成，不保证数学意义上的全局最优。',
+    '装入顺序以承托关系为准，承托箱必先于其上方箱显示；无承托依赖时优先按优先级 1→10、由下到上、由柜内到柜门排列。空间利用率按已装货物外廓体积 ÷ 柜内容积计算。结果由确定性启发式算法生成，不保证数学意义上的全局最优。',
   ));
   page.appendChild(note);
   return page;

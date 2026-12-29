@@ -532,13 +532,45 @@ export const packContainer = ({
     best = best.finishWithSideOrientations();
   }
 
-  const orderedPlacements = best.placements.slice().sort((a, b) => (
+  const preferredOrder = best.placements.slice().sort((a, b) => (
     (a.box.priority - b.box.priority)
-    || (a.y - b.y)
     || (a.z - b.z)
+    || (a.y - b.y)
     || (a.x - b.x)
     || (a.box.order - b.box.order)
   ));
+  const dependencies = new Map(
+    best.placements.map((placement) => [placement, []]),
+  );
+  best.placements.forEach((placement) => {
+    if (placement.z <= 0) return;
+    dependencies.get(placement).push(...best.placements.filter((support) => (
+      support !== placement
+      && Math.abs(support.z + support.dz - placement.z) < 1e-6
+      && Math.max(0, Math.min(placement.x + placement.dx, support.x + support.dx)
+        - Math.max(placement.x, support.x)) > 1e-7
+      && Math.max(0, Math.min(placement.y + placement.dy, support.y + support.dy)
+        - Math.max(placement.y, support.y)) > 1e-7
+    )));
+  });
+
+  // 回放和导出按真实承托关系输出：每个箱子必须等它的所有承托箱先显示。
+  // 无承托依赖时仍尽量保持优先级分组和由下到上、由内到门的顺序。
+  const orderedPlacements = [];
+  const visitedPlacements = new Set();
+  const visitPlacement = (placement) => {
+    if (visitedPlacements.has(placement)) return;
+    visitedPlacements.add(placement);
+    dependencies.get(placement).sort((a, b) => (
+      (a.box.priority - b.box.priority)
+      || (a.z - b.z)
+      || (a.y - b.y)
+      || (a.x - b.x)
+      || (a.box.order - b.box.order)
+    )).forEach(visitPlacement);
+    orderedPlacements.push(placement);
+  };
+  preferredOrder.forEach(visitPlacement);
 
   const placements = orderedPlacements.map((placement, index) => ({
     boxId: placement.box.id,

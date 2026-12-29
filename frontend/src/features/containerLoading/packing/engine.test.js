@@ -342,6 +342,77 @@ test('lower priority goods also fill a remaining side gap', () => {
 });
 
 
+test('playback shows every supporting box before the box above it', () => {
+  const container = { length: 120, width: 20, height: 120 };
+  const boxes = expandBoxes([
+    line({
+      id: 'support',
+      name: '下层承托箱',
+      quantity: 3,
+      length: 20,
+      width: 40,
+      height: 100,
+      priority: 2,
+    }),
+    line({
+      id: 'top',
+      name: '上层箱',
+      quantity: 1,
+      length: 100,
+      width: 20,
+      height: 20,
+      priority: 2,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, 4);
+  const top = result.placements.find((placement) => placement.lineId === 'top');
+  assert.equal(top.z, 100);
+  const supports = result.placements.filter((placement) => (
+    Math.abs(placement.z + placement.height - top.z) < 1e-6
+  ));
+  assert.equal(supports.length, 3);
+  assert.ok(supports.every((placement) => placement.loadOrder < top.loadOrder));
+  assert.equal(top.loadOrder, 4);
+});
+
+
+test('playback shows a lower-priority support before the higher-priority box it carries', () => {
+  const container = { length: 20, width: 20, height: 60 };
+  const boxes = expandBoxes([
+    line({
+      id: 'high',
+      name: '高优先级侧放箱',
+      quantity: 1,
+      length: 20,
+      width: 40,
+      height: 20,
+      priority: 2,
+    }),
+    line({
+      id: 'low',
+      name: '低优先级承托箱',
+      quantity: 1,
+      length: 20,
+      width: 20,
+      height: 20,
+      priority: 3,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, 2);
+  const high = result.placements.find((placement) => placement.lineId === 'high');
+  const low = result.placements.find((placement) => placement.lineId === 'low');
+  assert.equal(high.orientation, 'side');
+  assert.equal(high.z, 20);
+  assert.equal(low.z, 0);
+  assert.equal(low.loadOrder, 1);
+  assert.equal(high.loadOrder, 2);
+});
+
+
 test('handles a 1000 box mixed workload without crossing the limit', () => {
   const container = preset('40HQ');
   const lines = [
