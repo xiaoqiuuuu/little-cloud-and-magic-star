@@ -36,6 +36,13 @@ export const createPackingTask = ({ container, boxes, onProgress }) => {
     };
   });
 
+  worker.postMessage({
+    type: 'pack',
+    requestId,
+    container,
+    boxes,
+  });
+
   return {
     requestId,
     promise,
@@ -49,4 +56,3 @@ export const createPackingTask = ({ container, boxes, onProgress }) => {
     },
   };
 };
-

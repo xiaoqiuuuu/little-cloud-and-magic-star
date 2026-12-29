@@ -5,6 +5,7 @@ import {
 import {
   boxVolumeM3,
   formatDateTime,
+  formatDecimal,
   sanitizeFileName,
 } from '../model.js';
 
@@ -32,7 +33,10 @@ export const buildPackingWorkbook = ({
     ['装柜单'],
     ['方案名称', planName],
     ['柜型', container.name],
-    ['柜内尺寸（长 × 宽 × 高，cm）', `${container.length} × ${container.width} × ${container.height}`],
+    [
+      '柜内尺寸（长 × 宽 × 高，cm）',
+      `${formatDecimal(container.length, 2)} × ${formatDecimal(container.width, 2)} × ${formatDecimal(container.height, 2)}`,
+    ],
     ['柜内容积（m³）', stats.containerVolume],
     ['装柜状态', formatStatus(stats.status)],
     ['装入件数', `${stats.loadedCount} / ${stats.totalCount}`],
@@ -182,4 +186,3 @@ export const exportPackingExcel = ({
   XLSX.writeFile(workbook, fileName);
   return fileName;
 };
-

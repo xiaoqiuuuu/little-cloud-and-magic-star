@@ -12,6 +12,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 import database.config as database_config  # noqa: E402
 from database import (  # noqa: E402
     ACCOUNTS_MANAGE,
+    CONTAINER_LOADING_USE,
     CONTENT_ROLES_MANAGE,
     HOMEPAGE_MANAGE,
     MATERIALS_MANAGE,
@@ -126,6 +127,7 @@ class RbacPermissionTests(unittest.IsolatedAsyncioTestCase):
                 HOMEPAGE_MANAGE,
                 QUESTIONS_MANAGE_ALL,
                 QUIZ_OPERATE,
+                CONTAINER_LOADING_USE,
             },
             "editor": QUESTION_ADMIN_PERMISSIONS,
             "operator": {QUIZ_OPERATE},
@@ -650,6 +652,36 @@ class RbacPermissionTests(unittest.IsolatedAsyncioTestCase):
         finally:
             conn.close()
         self.assertIsNone(restored)
+
+    async def test_container_loading_permission_can_be_assigned_to_a_custom_role(self):
+        super_tokens = await self.login("rootadmin", "StrongPass123")
+        super_headers = self.auth_headers(super_tokens["access_token"])
+        role = await self.client.post(
+            "/api/admin/access/roles",
+            headers=super_headers,
+            json={
+                "name": "装柜规划员",
+                "permissions": [CONTAINER_LOADING_USE],
+            },
+        )
+        self.assertEqual(role.status_code, 201, role.text)
+        account = await self.client.post(
+            "/api/admin/users",
+            headers=super_headers,
+            json={
+                "username": "containerplanner",
+                "password": "ContainerPlanner123",
+                "role": role.json()["key"],
+            },
+        )
+        self.assertEqual(account.status_code, 201, account.text)
+        tokens = await self.login("containerplanner", "ContainerPlanner123")
+        me = await self.client.get(
+            "/api/admin/me",
+            headers=self.auth_headers(tokens["access_token"]),
+        )
+        self.assertEqual(me.status_code, 200, me.text)
+        self.assertIn(CONTAINER_LOADING_USE, set(me.json()["permissions"]))
 
 
 if __name__ == "__main__":

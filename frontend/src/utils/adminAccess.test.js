@@ -16,6 +16,7 @@ test('permission helpers use explicit RBAC permissions', () => {
   const materialManager = { permissions: [PERMISSIONS.MATERIALS_MANAGE] };
   const quizOperator = { permissions: [PERMISSIONS.QUIZ_OPERATE] };
   const xcdhManager = { permissions: [PERMISSIONS.XCDH_MESSAGES_MANAGE] };
+  const loadingPlanner = { permissions: [PERMISSIONS.CONTAINER_LOADING_USE] };
 
   assert.equal(hasPermission(questionManager, PERMISSIONS.QUESTIONS_MANAGE), true);
   assert.equal(hasContentAdminAccess(questionManager), true);
@@ -32,6 +33,7 @@ test('permission helpers use explicit RBAC permissions', () => {
   assert.equal(canAccessBackend(questionManager), true);
   assert.equal(canAccessBackend(materialManager), true);
   assert.equal(canAccessBackend(xcdhManager), true);
+  assert.equal(canAccessBackend(loadingPlanner), true);
   assert.equal(canAccessBackend(quizOperator), false);
   assert.equal(hasContentAdminAccess(null), false);
 });
@@ -78,6 +80,10 @@ test('default access path follows permission priority', () => {
   assert.equal(
     getDefaultAccessPath({ permissions: [PERMISSIONS.QUIZ_OPERATE] }),
     '/quiz',
+  );
+  assert.equal(
+    getDefaultAccessPath({ permissions: [PERMISSIONS.CONTAINER_LOADING_USE] }),
+    '/admin/container-loading',
   );
   assert.equal(getDefaultAccessPath({ permissions: [] }), '/admin/login');
 });

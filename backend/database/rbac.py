@@ -16,6 +16,7 @@ ACCOUNTS_MANAGE = "accounts.manage"
 HOMEPAGE_MANAGE = "homepage.manage"
 QUIZ_OPERATE = "quiz.operate"
 XCDH_MESSAGES_MANAGE = "xcdh_messages.manage"
+CONTAINER_LOADING_USE = "container_loading.use"
 
 LEGACY_QUESTION_ADMIN_PERMISSIONS = (
     MATERIALS_MANAGE,
@@ -95,6 +96,13 @@ PERMISSION_DEFINITIONS = (
         "进入现场答题页面并操作当前进行中的答题活动。",
         "现场操作",
         80,
+    ),
+    (
+        CONTAINER_LOADING_USE,
+        "装柜规划",
+        "使用装柜规划页面进行单柜空间规划和本地方案管理。",
+        "物流工具",
+        90,
     ),
 )
 
