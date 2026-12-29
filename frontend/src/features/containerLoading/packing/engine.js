@@ -238,7 +238,10 @@ const productsWithinTwoColumns = (placements) => {
 const depthSpanIsContinuous = (placements) => {
   if (placements.length === 0) return true;
   const intervals = placements
-    .map((item) => [item.y, item.y + item.dy])
+    .map((item) => {
+      const depth = item.dy ?? item.depth;
+      return [item.y, item.y + depth];
+    })
     .sort((left, right) => left[0] - right[0] || left[1] - right[1]);
   let reached = intervals[0][1];
   for (let index = 1; index < intervals.length; index += 1) {
@@ -247,6 +250,47 @@ const depthSpanIsContinuous = (placements) => {
     reached = Math.max(reached, end);
   }
   return true;
+};
+
+
+// 把整柜货物沿柜深向柜内端压紧：只删除完全没货的深度空档。
+// 每个连续货段作为一个整体移动，因此段内支撑和相对位置都不变。
+const compactDepthGaps = (placements) => {
+  if (placements.length === 0) return placements;
+  const ordered = placements.slice().sort((left, right) => (
+    (left.y - right.y)
+    || (left.z - right.z)
+    || (left.x - right.x)
+    || (left.box.order - right.box.order)
+  ));
+  const groups = [];
+  ordered.forEach((placement) => {
+    const last = groups[groups.length - 1];
+    if (!last || placement.y > last.end + 1e-6) {
+      groups.push({
+        start: placement.y,
+        end: placement.y + placement.dy,
+        items: [placement],
+      });
+    } else {
+      last.end = Math.max(last.end, placement.y + placement.dy);
+      last.items.push(placement);
+    }
+  });
+  let shift = groups[0].start;
+  let previousEnd = null;
+  const newY = new Map();
+  groups.forEach((group, index) => {
+    if (index > 0) shift += group.start - previousEnd;
+    group.items.forEach((placement) => {
+      newY.set(placement, placement.y - shift);
+    });
+    previousEnd = group.end;
+  });
+  return placements.map((placement) => {
+    const y = newY.get(placement);
+    return y === placement.y ? placement : { ...placement, y };
+  });
 };
 
 
@@ -755,12 +799,12 @@ export const packContainer = ({
         if (candidate.unplaced.length > 0) continue;
         if (candidate.placements.length !== currentBest.placements.length) continue;
         if (candidate.placements.some((placement) => placement.side)) continue;
-        if (!productsWithinTwoColumns(candidate.placements)) continue;
-        if (!depthSpanIsContinuous(candidate.placements)) continue;
+        const compactedPlacements = compactDepthGaps(candidate.placements);
+        if (!productsWithinTwoColumns(compactedPlacements)) continue;
         return {
           ...currentBest,
           strategyId: `${currentBest.strategyId}+${candidate.strategyId}`,
-          placements: candidate.placements,
+          placements: compactedPlacements,
           value: candidate.value,
         };
       }
@@ -770,6 +814,10 @@ export const packContainer = ({
 
   const flatTailBest = adjustFlatTail(best);
   if (flatTailBest) best = flatTailBest;
+  best = {
+    ...best,
+    placements: compactDepthGaps(best.placements),
+  };
 
   const preferredOrder = best.placements.slice();
   const dependencies = new Map(
@@ -862,6 +910,7 @@ export const packContainer = ({
 
 export const packingInternals = {
   COORD_SCALE,
+  compactDepthGaps,
   depthSpanIsContinuous,
   productsWithinTwoColumns,
   toCoord,
