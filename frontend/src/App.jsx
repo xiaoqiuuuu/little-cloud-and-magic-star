@@ -291,11 +291,9 @@ function AppContent() {
                   </RequirePermission>
                 } />
                 <Route path="container-loading" element={
-                  <RequirePermission permission={PERMISSIONS.CONTAINER_LOADING_USE}>
-                    <Suspense fallback={<div className="py-20 text-center text-gray-400">正在加载装柜规划...</div>}>
-                      <ContainerLoadingPage />
-                    </Suspense>
-                  </RequirePermission>
+                  <Suspense fallback={<div className="py-20 text-center text-gray-400">正在加载装柜规划...</div>}>
+                    <ContainerLoadingPage />
+                  </Suspense>
                 } />
                 {/* 兼容旧路由 */}
                 <Route path="dashboard" element={<Navigate to="questions" replace />} />

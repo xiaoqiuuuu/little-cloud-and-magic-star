@@ -12,29 +12,23 @@ const accessSource = await readFile(
   new URL('../../utils/adminAccess.js', import.meta.url),
   'utf8',
 );
-const backendRbacSource = await readFile(
-  new URL('../../../../backend/database/rbac.py', import.meta.url),
-  'utf8',
-);
 
 
-test('the loading planner is a lazy admin route protected by its own permission', () => {
+test('the loading planner is a lazy admin route available to every logged-in backend account', () => {
   assert.match(
     appSource,
     /lazy\(\(\) => import\('\.\/features\/containerLoading\/ContainerLoadingPage'\)\)/,
   );
   assert.match(
     appSource,
-    /path="container-loading"[\s\S]*?PERMISSIONS\.CONTAINER_LOADING_USE/,
+    /<Route path="container-loading" element=\{\s*<Suspense[\s\S]*?<ContainerLoadingPage \/>[\s\S]*?<\/Suspense>\s*\} \/>/,
+  );
+  assert.doesNotMatch(
+    appSource,
+    /path="container-loading"[\s\S]{0,300}?RequirePermission/,
   );
   assert.match(layoutSource, /<Link to="\/admin\/container-loading">装柜规划<\/Link>/);
   assert.match(layoutSource, /'\/admin\/container-loading': '装柜规划'/);
-});
-
-
-test('the planner permission is shared by the frontend and backend RBAC', () => {
-  assert.match(accessSource, /CONTAINER_LOADING_USE: 'container_loading\.use'/);
-  assert.match(accessSource, /PERMISSIONS\.CONTAINER_LOADING_USE,/);
-  assert.match(backendRbacSource, /CONTAINER_LOADING_USE = "container_loading\.use"/);
-  assert.match(backendRbacSource, /CONTAINER_LOADING_USE,\s*"装柜规划"/);
+  assert.doesNotMatch(layoutSource, /CONTAINER_LOADING_USE/);
+  assert.doesNotMatch(accessSource, /CONTAINER_LOADING_USE/);
 });
