@@ -11,6 +11,7 @@ import {
 import {
   formatDecimal,
   formatM3,
+  supportRuleText,
 } from '../model.js';
 
 
@@ -40,7 +41,7 @@ function ResultPanel({ result }) {
         <ul>
           <li>单柜、长方体纸箱</li>
           <li>按优先级由内向外堆叠</li>
-          <li>底面至少 80% 有支撑</li>
+          <li>{supportRuleText}</li>
         </ul>
       </aside>
     );
