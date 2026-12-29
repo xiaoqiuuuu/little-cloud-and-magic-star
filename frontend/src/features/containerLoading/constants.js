@@ -1,6 +1,6 @@
 export const FEATURE_VERSION = '1.0.0';
 
-export const MAX_BOXES = 500;
+export const MAX_BOXES = 1000;
 export const MIN_DIMENSION_CM = 1;
 export const MAX_CARGO_DIMENSION_CM = 1000;
 export const MAX_CONTAINER_DIMENSION_CM = 5000;

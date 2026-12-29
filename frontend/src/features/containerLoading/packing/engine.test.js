@@ -71,6 +71,12 @@ test('packs the screenshot-style example and keeps all 120 boxes inside one 40HQ
   assert.equal(stats.status, 'complete');
   assert.ok(Math.abs(stats.loadedVolume - 43.458788) < 1e-6);
   assert.equal(result.placements.length, 120);
+  for (let index = 1; index < result.placements.length; index += 1) {
+    assert.ok(
+      result.placements[index - 1].priority <= result.placements[index].priority,
+      '逐件顺序必须先按优先级分组',
+    );
+  }
 });
 
 
@@ -146,19 +152,65 @@ test('reports oversized and partially placed boxes', () => {
 });
 
 
-test('handles a 500 box mixed workload without crossing the limit', () => {
+test('higher priority goods stack inside first and lower priority follows outward', () => {
+  const container = { length: 200, width: 50, height: 100 };
+  const boxes = expandBoxes([
+    line({ id: 'later', quantity: 1, length: 50, width: 50, height: 50, priority: 2 }),
+    line({ id: 'first', quantity: 2, length: 50, width: 50, height: 50, priority: 1 }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.deepEqual(result.placements.map((placement) => placement.priority), [1, 1, 2]);
+  const highPriority = result.placements.filter((placement) => placement.priority === 1);
+  assert.deepEqual(highPriority.map((placement) => placement.y), [0, 0]);
+  assert.deepEqual(highPriority.map((placement) => placement.z), [0, 50]);
+  assert.equal(result.placements[2].y, 50);
+});
+
+
+test('a priority-one box is loaded before a larger priority-two box', () => {
+  const container = { length: 100, width: 100, height: 100 };
+  const boxes = expandBoxes([
+    line({
+      id: 'low-priority-large',
+      name: '低优先级大箱',
+      quantity: 1,
+      length: 80,
+      width: 100,
+      height: 100,
+      priority: 2,
+    }),
+    line({
+      id: 'high-priority-small',
+      name: '高优先级小箱',
+      quantity: 1,
+      length: 60,
+      width: 100,
+      height: 100,
+      priority: 1,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, 1);
+  assert.equal(result.placements[0].name, '高优先级小箱');
+  assert.equal(result.unplaced[0].name, '低优先级大箱');
+});
+
+
+test('handles a 1000 box mixed workload without crossing the limit', () => {
   const container = preset('40HQ');
   const lines = [
-    line({ id: 'mix-a', quantity: 160, length: 48, width: 36, height: 30 }),
-    line({ id: 'mix-b', quantity: 140, length: 60, width: 40, height: 35 }),
-    line({ id: 'mix-c', quantity: 100, length: 75, width: 52.5, height: 44 }),
-    line({ id: 'mix-d', quantity: 70, length: 90, width: 62, height: 55 }),
-    line({ id: 'mix-e', quantity: 30, length: 110, width: 88, height: 70 }),
+    line({ id: 'mix-a', quantity: 320, length: 48, width: 36, height: 30 }),
+    line({ id: 'mix-b', quantity: 280, length: 60, width: 40, height: 35 }),
+    line({ id: 'mix-c', quantity: 200, length: 75, width: 52.5, height: 44 }),
+    line({ id: 'mix-d', quantity: 140, length: 90, width: 62, height: 55 }),
+    line({ id: 'mix-e', quantity: 60, length: 110, width: 88, height: 70 }),
   ];
   const boxes = expandBoxes(lines);
-  assert.equal(boxes.length, 500);
+  assert.equal(boxes.length, 1000);
   const result = packContainer({ container, boxes });
   assertValidPacking(container, boxes, result);
   assert.ok(result.placements.length > 0);
-  assert.equal(result.placements.length + result.unplaced.length, 500);
+  assert.equal(result.placements.length + result.unplaced.length, 1000);
 });

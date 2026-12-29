@@ -51,7 +51,7 @@ test('invalid dimensions, quantities and priorities are rejected', () => {
 });
 
 
-test('cargo validation excludes invalid lines and enforces the 500 box cap', () => {
+test('cargo validation excludes invalid lines and enforces the 1000 box cap', () => {
   const valid = {
     name: '纸箱',
     quantity: '3',
@@ -68,11 +68,11 @@ test('cargo validation excludes invalid lines and enforces the 500 box cap', () 
   assert.equal(result.totalBoxes, 3);
 
   const tooMany = validateCargoRows([
-    { ...valid, quantity: '500' },
+    { ...valid, quantity: '1000' },
     { ...valid, quantity: '1' },
   ]);
   assert.equal(tooMany.tooManyBoxes, true);
-  assert.match(tooMany.errors.at(-1), /超过上限 500 件/);
+  assert.match(tooMany.errors.at(-1), /超过上限 1000 件/);
 });
 
 
