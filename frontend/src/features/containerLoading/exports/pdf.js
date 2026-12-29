@@ -9,6 +9,7 @@ import {
   formatDecimal,
   normalizeText,
   sanitizeFileName,
+  supportRuleText,
 } from '../model.js';
 import { renderPackingSnapshot } from '../scene/packingScene.js';
 
@@ -170,7 +171,11 @@ const buildFirstPage = ({
   info.appendChild(makeElement('span', 'cl-pdf-sep'));
   info.appendChild(makeElement('span', '', `柜内容积 ${formatDecimal(stats.containerVolume, 2)} m³`));
   info.appendChild(makeElement('span', 'cl-pdf-sep'));
-  info.appendChild(makeElement('span', '', '长方体纸箱 · 高边不翻转 · 底面至少 80% 有支撑'));
+  info.appendChild(makeElement(
+    'span',
+    '',
+    `长方体纸箱 · 高边不翻转 · ${supportRuleText}`,
+  ));
   page.appendChild(info);
 
   const title = makeElement('div', 'cl-pdf-section-title');

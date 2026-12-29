@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expandBoxes, calculatePackingStats } from '../model.js';
-import { CONTAINER_PRESETS } from '../constants.js';
+import { CONTAINER_PRESETS, SUPPORT_MIN_RATIO } from '../constants.js';
 import { packContainer } from './engine.js';
 
 
@@ -32,7 +32,7 @@ const assertValidPacking = (container, boxes, result) => {
     assert.ok(placement.x + placement.width <= container.width + 1e-6);
     assert.ok(placement.y + placement.depth <= container.length + 1e-6);
     assert.ok(placement.z + placement.height <= container.height + 1e-6);
-    assert.ok(placement.supportRatio >= 0.8 - 1e-9);
+    assert.ok(placement.supportRatio >= SUPPORT_MIN_RATIO - 1e-9);
     assert.equal(placement.height, boxes.find((box) => box.id === placement.boxId).height);
   }
 
@@ -94,26 +94,42 @@ test('is deterministic for the same input', () => {
 });
 
 
-test('allows exactly 80 percent bottom support', () => {
+test('allows exactly 90 percent bottom support', () => {
   const container = { length: 100, width: 60, height: 120 };
   const boxes = expandBoxes([
-    line({ id: 'base', quantity: 1, length: 70, width: 60, height: 80 }),
-    line({ id: 'top', quantity: 1, length: 87.5, width: 60, height: 30 }),
+    line({ id: 'base', quantity: 1, length: 90, width: 60, height: 80 }),
+    line({ id: 'top', quantity: 1, length: 100, width: 60, height: 30 }),
   ]);
   const result = packContainer({ container, boxes });
   assertValidPacking(container, boxes, result);
   assert.equal(result.placements.length, 2);
   const top = result.placements.find((placement) => placement.boxId.startsWith('top:'));
   assert.equal(top.z, 80);
-  assert.ok(Math.abs(top.supportRatio - 0.8) < 1e-9);
+  assert.ok(Math.abs(top.supportRatio - 0.9) < 1e-9);
 });
 
 
-test('rejects a stacking arrangement whose support is below 80 percent', () => {
+test('combines multiple supporting top faces to reach 90 percent', () => {
+  const container = { length: 60, width: 65, height: 110 };
+  const boxes = expandBoxes([
+    line({ id: 'base-wide', quantity: 1, length: 60, width: 25, height: 80 }),
+    line({ id: 'base-narrow', quantity: 1, length: 60, width: 20, height: 80 }),
+    line({ id: 'bridging-top', quantity: 1, length: 60, width: 50, height: 30 }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, 3);
+  const top = result.placements.find((placement) => placement.lineId === 'bridging-top');
+  assert.equal(top.z, 80);
+  assert.ok(Math.abs(top.supportRatio - 0.9) < 1e-9);
+});
+
+
+test('rejects a stacking arrangement whose support is below 90 percent', () => {
   const container = { length: 100, width: 60, height: 120 };
   const boxes = expandBoxes([
-    line({ id: 'base', quantity: 1, length: 70, width: 60, height: 80 }),
-    line({ id: 'top', quantity: 1, length: 90, width: 60, height: 50 }),
+    line({ id: 'base', quantity: 1, length: 80, width: 60, height: 80 }),
+    line({ id: 'top', quantity: 1, length: 100, width: 60, height: 50 }),
   ]);
   const result = packContainer({ container, boxes });
   assertValidPacking(container, boxes, result);
@@ -195,6 +211,87 @@ test('a priority-one box is loaded before a larger priority-two box', () => {
   assert.equal(result.placements.length, 1);
   assert.equal(result.placements[0].name, '高优先级小箱');
   assert.equal(result.unplaced[0].name, '低优先级大箱');
+});
+
+
+test('lower priority goods fill a top gap left by a higher priority stack', () => {
+  const container = { length: 300, width: 100, height: 100 };
+  const boxes = expandBoxes([
+    line({
+      id: 'base',
+      name: '优先级1底箱',
+      quantity: 2,
+      length: 100,
+      width: 50,
+      height: 40,
+      priority: 1,
+    }),
+    line({
+      id: 'main',
+      name: '优先级2主箱',
+      quantity: 6,
+      length: 100,
+      width: 50,
+      height: 25,
+      priority: 2,
+    }),
+    line({
+      id: 'top-off',
+      name: '优先级3补位箱',
+      quantity: 1,
+      length: 100,
+      width: 60,
+      height: 10,
+      priority: 3,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, boxes.length);
+
+  const topOff = result.placements.find((placement) => placement.lineId === 'top-off');
+  assert.equal(topOff.z, 90);
+  assert.equal(topOff.y, 0);
+  assert.ok(topOff.supportRatio >= 0.9);
+
+  // 优先级 2 的余箱继续向柜门方向放，而不是挡住顶部补位。
+  const outwardMain = result.placements.filter(
+    (placement) => placement.lineId === 'main' && placement.y > 0,
+  );
+  assert.equal(outwardMain.length, 2);
+  assert.ok(outwardMain.every((placement) => Math.abs(placement.z) < 1e-7));
+});
+
+
+test('lower priority goods also fill a remaining side gap', () => {
+  const container = { length: 200, width: 100, height: 100 };
+  const boxes = expandBoxes([
+    line({
+      id: 'main',
+      name: '优先级2大箱',
+      quantity: 2,
+      length: 100,
+      width: 40,
+      height: 100,
+      priority: 2,
+    }),
+    line({
+      id: 'side',
+      name: '优先级3侧补箱',
+      quantity: 1,
+      length: 100,
+      width: 20,
+      height: 100,
+      priority: 3,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, boxes.length);
+  const side = result.placements.find((placement) => placement.lineId === 'side');
+  assert.equal(side.x, 80);
+  assert.equal(side.y, 0);
+  assert.equal(side.z, 0);
 });
 
 

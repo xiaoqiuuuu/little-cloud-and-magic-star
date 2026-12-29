@@ -9,8 +9,8 @@ import {
 
 const COORD_SCALE = 100;
 const RETRY_PASSES = 2;
-const SUPPORT_NUMERATOR = Math.round(SUPPORT_MIN_RATIO * 5);
-const SUPPORT_DENOMINATOR = 5;
+const SUPPORT_DENOMINATOR = 10;
+const SUPPORT_NUMERATOR = Math.round(SUPPORT_MIN_RATIO * SUPPORT_DENOMINATOR);
 
 
 const toCoord = (value) => Math.round(Number(value) * COORD_SCALE);
@@ -37,6 +37,10 @@ const prepareBoxes = (boxes) => (Array.isArray(boxes) ? boxes : []).map((box) =>
   if (length !== width) {
     orientations.push({ dx: length, dy: width, rotated: true });
   }
+  const priority = Number.isInteger(Number(box.priority))
+    ? Number(box.priority)
+    : DEFAULT_PRIORITY;
+  const boxDimsKey = dimsKey(box);
   return {
     ...box,
     widthInt: width,
@@ -46,12 +50,22 @@ const prepareBoxes = (boxes) => (Array.isArray(boxes) ? boxes : []).map((box) =>
     volume: Number(box.volume),
     maxSide: Math.max(box.length, box.width, box.height),
     baseArea: Number(box.length) * Number(box.width),
-    dimsKey: dimsKey(box),
-    priority: Number.isInteger(Number(box.priority))
-      ? Number(box.priority)
-      : DEFAULT_PRIORITY,
+    dimsKey: boxDimsKey,
+    productKey: `${priority}\u0000${String(box.name ?? '')}\u0000${boxDimsKey}`,
+    priority,
   };
 });
+
+
+// 保持输入顺序，把同一优先级下的同一产品聚成一组。
+const groupBoxesByProduct = (boxes) => {
+  const groups = new Map();
+  boxes.forEach((box) => {
+    if (!groups.has(box.productKey)) groups.set(box.productKey, []);
+    groups.get(box.productKey).push(box);
+  });
+  return Array.from(groups.values());
+};
 
 
 const pointComparators = {
@@ -352,7 +366,9 @@ const runStrategy = ({
     return false;
   };
 
-  const sortedBoxes = boxes.slice().sort(strategy.sortBoxes);
+  const sortedBoxes = groupBoxesByProduct(
+    boxes.slice().sort(strategy.sortBoxes),
+  ).flat();
   let unplaced = [];
   const progressEvery = Math.max(1, Math.floor(sortedBoxes.length / 40));
 
@@ -374,12 +390,16 @@ const runStrategy = ({
     }
   }
 
+  // 主装入结束后，同一产品的余箱先集中尝试顶部、侧边和夹缝等既有空位；
+  // 当前优先级放不下时，再由下一优先级的整组货物补位。
   for (let pass = 0; pass < RETRY_PASSES && unplaced.length > 0; pass += 1) {
     const stillUnplaced = [];
     let moved = false;
-    unplaced.forEach((box) => {
-      if (tryPlaceBoxExhaustive(box)) moved = true;
-      else stillUnplaced.push(box);
+    groupBoxesByProduct(unplaced).forEach((group) => {
+      group.forEach((box) => {
+        if (tryPlaceBoxExhaustive(box)) moved = true;
+        else stillUnplaced.push(box);
+      });
     });
     unplaced = stillUnplaced;
     if (!moved) break;

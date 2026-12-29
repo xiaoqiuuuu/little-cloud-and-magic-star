@@ -8,7 +8,7 @@ export const MAX_DECIMALS = 2;
 export const DEFAULT_PRIORITY = 10;
 export const MIN_PRIORITY = 1;
 export const MAX_PRIORITY = 10;
-export const SUPPORT_MIN_RATIO = 0.8;
+export const SUPPORT_MIN_RATIO = 0.9;
 
 export const CUSTOM_CONTAINER_ID = 'custom';
 export const DEFAULT_CONTAINER_ID = '40HQ';
