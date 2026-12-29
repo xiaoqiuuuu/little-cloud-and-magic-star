@@ -3,12 +3,14 @@ import {
   FEATURE_VERSION,
   MAX_BOXES,
   MAX_PRIORITY,
+  ORIENTATION_LABELS,
   SUPPORT_MIN_RATIO,
 } from '../constants.js';
 
 
 const COORD_SCALE = 100;
 const RETRY_PASSES = 2;
+const SIDE_RETRY_PASSES = 2;
 const SUPPORT_DENOMINATOR = 10;
 const SUPPORT_NUMERATOR = Math.round(SUPPORT_MIN_RATIO * SUPPORT_DENOMINATOR);
 
@@ -33,10 +35,29 @@ const prepareBoxes = (boxes) => (Array.isArray(boxes) ? boxes : []).map((box) =>
   const width = toCoord(box.width);
   const length = toCoord(box.length);
   const height = toCoord(box.height);
-  const orientations = [{ dx: width, dy: length, rotated: false }];
-  if (length !== width) {
-    orientations.push({ dx: length, dy: width, rotated: true });
-  }
+  const allOrientations = [];
+  const seenOrientations = new Set();
+  const addOrientation = (dx, dy, dz, rotated, side, orientation) => {
+    const key = `${dx},${dy},${dz}`;
+    if (seenOrientations.has(key)) return;
+    seenOrientations.add(key);
+    allOrientations.push({
+      dx,
+      dy,
+      dz,
+      rotated,
+      side,
+      orientation,
+      order: allOrientations.length,
+    });
+  };
+  addOrientation(width, length, height, false, false, 'normal');
+  addOrientation(length, width, height, true, false, 'rotated');
+  addOrientation(height, length, width, false, true, 'side');
+  addOrientation(length, height, width, true, true, 'side-rotated');
+  addOrientation(width, height, length, false, true, 'side');
+  addOrientation(height, width, length, true, true, 'side-rotated');
+  const orientations = allOrientations.filter((item) => !item.side);
   const priority = Number.isInteger(Number(box.priority))
     ? Number(box.priority)
     : DEFAULT_PRIORITY;
@@ -47,6 +68,8 @@ const prepareBoxes = (boxes) => (Array.isArray(boxes) ? boxes : []).map((box) =>
     lengthInt: length,
     heightInt: height,
     orientations,
+    sideOrientations: allOrientations.filter((item) => item.side),
+    allOrientations,
     volume: Number(box.volume),
     maxSide: Math.max(box.length, box.width, box.height),
     baseArea: Number(box.length) * Number(box.width),
@@ -254,8 +277,10 @@ const runStrategy = ({
       z: point.z,
       dx: orientation.dx,
       dy: orientation.dy,
-      dz: box.heightInt,
+      dz: orientation.dz,
       rotated: orientation.rotated,
+      side: orientation.side,
+      orientation: orientation.orientation,
       support,
     };
     placed.push(placement);
@@ -265,10 +290,11 @@ const runStrategy = ({
     addPointsFor(placement);
   };
 
-  const bestPlacementAtPoint = (box, point, onlyOrientation = null) => {
-    const candidateOrientations = onlyOrientation
-      ? [onlyOrientation]
-      : box.orientations;
+  const bestPlacementAtPoint = (
+    box,
+    point,
+    candidateOrientations = box.orientations,
+  ) => {
     let best = null;
     for (
       let orientationIndex = 0;
@@ -279,7 +305,7 @@ const runStrategy = ({
       if (
         point.x + orientation.dx > W
         || point.y + orientation.dy > L
-        || point.z + box.heightInt > H
+        || point.z + orientation.dz > H
       ) continue;
       const baseArea = orientation.dx * orientation.dy;
       const supportedArea = supportArea(
@@ -296,13 +322,16 @@ const runStrategy = ({
         point.z,
         orientation.dx,
         orientation.dy,
-        box.heightInt,
+        orientation.dz,
       )) continue;
       const supportRatio = baseArea > 0 ? supportedArea / baseArea : 0;
       if (
         !best
         || supportRatio > best.supportRatio
-        || (supportRatio === best.supportRatio && !orientation.rotated)
+        || (
+          supportRatio === best.supportRatio
+          && orientation.order < best.orientation.order
+        )
       ) {
         best = { orientation, point, support: supportRatio };
       }
@@ -310,12 +339,12 @@ const runStrategy = ({
     return best;
   };
 
-  const tryPlaceBox = (box) => {
+  const tryPlaceBox = (box, orientations = box.orientations) => {
     const orderedPoints = points.slice().sort(strategy.pointComparator);
     for (let pointIndex = 0; pointIndex < orderedPoints.length; pointIndex += 1) {
       const point = orderedPoints[pointIndex];
       if (point.z > 0 && !topGroups.has(point.z)) continue;
-      const best = bestPlacementAtPoint(box, point);
+      const best = bestPlacementAtPoint(box, point, orientations);
       if (best) {
         commit(box, best.orientation, best.point, best.support);
         return true;
@@ -329,12 +358,12 @@ const runStrategy = ({
     const addAnchor = (x, y, z) => {
       if (x < 0 || y < 0 || z < 0) return;
       if (x + orientation.dx > W || y + orientation.dy > L) return;
-      if (z + box.heightInt > H) return;
+      if (z + orientation.dz > H) return;
       const key = `${x},${y},${z}`;
       if (!anchors.has(key)) anchors.set(key, { x, y, z });
     };
     topGroups.forEach((group, z) => {
-      if (z + box.heightInt > H) return;
+      if (z + orientation.dz > H) return;
       group.forEach((supportBox) => {
         const xOptions = [supportBox.x, supportBox.x + supportBox.dx - orientation.dx];
         const yOptions = [supportBox.y, supportBox.y + supportBox.dy - orientation.dy];
@@ -346,17 +375,17 @@ const runStrategy = ({
     return Array.from(anchors.values()).sort(strategy.pointComparator);
   };
 
-  const tryPlaceBoxExhaustive = (box) => {
-    if (tryPlaceBox(box)) return true;
-    const orientations = box.orientations.slice().sort(
-      (left, right) => Number(left.rotated) - Number(right.rotated),
+  const tryPlaceBoxExhaustive = (box, candidates = box.orientations) => {
+    if (tryPlaceBox(box, candidates)) return true;
+    const orientations = candidates.slice().sort(
+      (left, right) => left.order - right.order,
     );
     for (let orientationIndex = 0; orientationIndex < orientations.length; orientationIndex += 1) {
       const orientation = orientations[orientationIndex];
       const anchors = buildTopAlignmentPoints(box, orientation);
       for (let anchorIndex = 0; anchorIndex < anchors.length; anchorIndex += 1) {
         const point = anchors[anchorIndex];
-        const best = bestPlacementAtPoint(box, point, orientation);
+        const best = bestPlacementAtPoint(box, point, [orientation]);
         if (best) {
           commit(box, best.orientation, best.point, best.support);
           return true;
@@ -375,7 +404,7 @@ const runStrategy = ({
   for (let index = 0; index < sortedBoxes.length; index += 1) {
     const box = sortedBoxes[index];
     const canFitSomewhere = box.orientations.some((orientation) => (
-      orientation.dx <= W && orientation.dy <= L && box.heightInt <= H
+      orientation.dx <= W && orientation.dy <= L && orientation.dz <= H
     ));
     if (!canFitSomewhere || !tryPlaceBox(box)) {
       unplaced.push(box);
@@ -405,11 +434,39 @@ const runStrategy = ({
     if (!moved) break;
   }
 
+  // 只为最终选中的正放方案补做侧放，避免在多个候选方案中重复计算。
+  const finishWithSideOrientations = () => {
+    // 正放（含水平横转）全部尝试完后，仍放不下的余货才允许侧放或竖放：
+    // 原长或原宽朝上，并继续校验占地、碰撞和 90% 底面支撑。
+    for (let pass = 0; pass < SIDE_RETRY_PASSES && unplaced.length > 0; pass += 1) {
+      const stillUnplaced = [];
+      let moved = false;
+      groupBoxesByProduct(unplaced).forEach((group) => {
+        group.forEach((box) => {
+          if (
+            box.sideOrientations.length > 0
+            && tryPlaceBoxExhaustive(box, box.sideOrientations)
+          ) moved = true;
+          else stillUnplaced.push(box);
+        });
+      });
+      unplaced = stillUnplaced;
+      if (!moved) break;
+    }
+    return {
+      strategyId: strategy.id,
+      placements: placed,
+      unplaced,
+      value: resultValue(placed),
+    };
+  };
+
   return {
     strategyId: strategy.id,
     placements: placed,
     unplaced,
     value: resultValue(placed),
+    finishWithSideOrientations,
   };
 };
 
@@ -471,6 +528,10 @@ export const packContainer = ({
     if (best.placements.length === sourceBoxes.length) break;
   }
 
+  if (best && best.unplaced.length > 0) {
+    best = best.finishWithSideOrientations();
+  }
+
   const orderedPlacements = best.placements.slice().sort((a, b) => (
     (a.box.priority - b.box.priority)
     || (a.y - b.y)
@@ -496,7 +557,9 @@ export const packContainer = ({
     sourceWidth: placement.box.width,
     sourceHeight: placement.box.height,
     rotated: placement.rotated,
-    orientation: placement.rotated ? 'rotated' : 'normal',
+    orientation: placement.orientation,
+    orientationLabel: ORIENTATION_LABELS[placement.orientation]
+      || ORIENTATION_LABELS.normal,
     supportRatio: placement.support,
   }));
 
@@ -507,13 +570,18 @@ export const packContainer = ({
       const fitsOrientation = box.orientations.some((orientation) => (
         orientation.dx <= preparedContainer.width
         && orientation.dy <= preparedContainer.length
-        && box.heightInt <= preparedContainer.height
+        && orientation.dz <= preparedContainer.height
+      ));
+      const fitsSideOrientation = box.sideOrientations.some((orientation) => (
+        orientation.dx <= preparedContainer.width
+        && orientation.dy <= preparedContainer.length
+        && orientation.dz <= preparedContainer.height
       ));
       return {
         boxId: box.id,
         lineId: box.lineId,
         name: box.name,
-        reason: fitsOrientation ? 'no-position' : 'oversized',
+        reason: (fitsOrientation || fitsSideOrientation) ? 'no-position' : 'oversized',
       };
     });
 

@@ -13,6 +13,7 @@ import {
 import {
   boxVolumeM3,
   formatDecimal,
+  placementOrientationLabel,
 } from '../model.js';
 
 
@@ -106,7 +107,7 @@ function PackingListModal({
       title: '朝向',
       key: 'orientation',
       width: 76,
-      render: (_, record) => (record.rotated ? '横转' : '正常'),
+      render: (_, record) => placementOrientationLabel(record),
     },
     { title: '优先级', dataIndex: 'priority', width: 78 },
     {

@@ -10,6 +10,13 @@ export const MIN_PRIORITY = 1;
 export const MAX_PRIORITY = 10;
 export const SUPPORT_MIN_RATIO = 0.9;
 
+export const ORIENTATION_LABELS = Object.freeze({
+  normal: '正放',
+  rotated: '横转',
+  side: '侧放',
+  'side-rotated': '侧转',
+});
+
 export const CUSTOM_CONTAINER_ID = 'custom';
 export const DEFAULT_CONTAINER_ID = '40HQ';
 export const DEFAULT_PLAN_NAME = '未命名方案';

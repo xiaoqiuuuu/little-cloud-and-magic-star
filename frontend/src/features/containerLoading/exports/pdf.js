@@ -174,7 +174,7 @@ const buildFirstPage = ({
   info.appendChild(makeElement(
     'span',
     '',
-    `长方体纸箱 · 高边不翻转 · ${supportRuleText}`,
+    `长方体纸箱 · 先正放，余货可侧放补位 · ${supportRuleText}`,
   ));
   page.appendChild(info);
 
