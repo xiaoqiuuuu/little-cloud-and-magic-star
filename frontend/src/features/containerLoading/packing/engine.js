@@ -1,6 +1,8 @@
 import {
+  DEFAULT_PRIORITY,
   FEATURE_VERSION,
   MAX_BOXES,
+  MAX_PRIORITY,
   SUPPORT_MIN_RATIO,
 } from '../constants.js';
 
@@ -45,107 +47,21 @@ const prepareBoxes = (boxes) => (Array.isArray(boxes) ? boxes : []).map((box) =>
     maxSide: Math.max(box.length, box.width, box.height),
     baseArea: Number(box.length) * Number(box.width),
     dimsKey: dimsKey(box),
+    priority: Number.isInteger(Number(box.priority))
+      ? Number(box.priority)
+      : DEFAULT_PRIORITY,
   };
 });
 
 
 const pointComparators = {
-  lowBack: (a, b) => (a.z - b.z) || (a.y - b.y) || (a.x - b.x),
   deepLow: (a, b) => (a.y - b.y) || (a.z - b.z) || (a.x - b.x),
 };
 
 
 const strategies = [
   {
-    id: 'volume-low-back',
-    sortBoxes: (a, b) => (
-      (b.volume - a.volume)
-      || (a.priority - b.priority)
-      || (b.maxSide - a.maxSide)
-      || compareText(a.dimsKey, b.dimsKey)
-      || (a.order - b.order)
-    ),
-    pointComparator: pointComparators.lowBack,
-  },
-  {
-    id: 'volume-deep-low',
-    sortBoxes: (a, b) => (
-      (b.volume - a.volume)
-      || (a.priority - b.priority)
-      || (b.maxSide - a.maxSide)
-      || compareText(a.dimsKey, b.dimsKey)
-      || (a.order - b.order)
-    ),
-    pointComparator: pointComparators.deepLow,
-  },
-  {
-    id: 'base-area-low-back',
-    sortBoxes: (a, b) => (
-      (b.baseArea - a.baseArea)
-      || (b.height - a.height)
-      || (b.volume - a.volume)
-      || (a.priority - b.priority)
-      || compareText(a.dimsKey, b.dimsKey)
-      || (a.order - b.order)
-    ),
-    pointComparator: pointComparators.lowBack,
-  },
-  {
-    id: 'same-size-grouped',
-    sortBoxes: (a, b) => (
-      (b.volume - a.volume)
-      || compareText(a.dimsKey, b.dimsKey)
-      || (a.priority - b.priority)
-      || (a.order - b.order)
-    ),
-    pointComparator: pointComparators.lowBack,
-  },
-  {
-    id: 'height-low-back',
-    sortBoxes: (a, b) => (
-      (b.height - a.height)
-      || (b.volume - a.volume)
-      || (a.priority - b.priority)
-      || compareText(a.dimsKey, b.dimsKey)
-      || (a.order - b.order)
-    ),
-    pointComparator: pointComparators.lowBack,
-  },
-  {
-    id: 'longest-side-low-back',
-    sortBoxes: (a, b) => (
-      (b.maxSide - a.maxSide)
-      || (b.volume - a.volume)
-      || (a.priority - b.priority)
-      || compareText(a.dimsKey, b.dimsKey)
-      || (a.order - b.order)
-    ),
-    pointComparator: pointComparators.lowBack,
-  },
-  {
-    id: 'length-low-back',
-    sortBoxes: (a, b) => (
-      (b.length - a.length)
-      || (b.volume - a.volume)
-      || (a.priority - b.priority)
-      || compareText(a.dimsKey, b.dimsKey)
-      || (a.order - b.order)
-    ),
-    pointComparator: pointComparators.lowBack,
-  },
-  {
-    id: 'volume-ascending-deep-low',
-    sortBoxes: (a, b) => (
-      (a.volume - b.volume)
-      || (a.priority - b.priority)
-      || (a.maxSide - b.maxSide)
-      || compareText(a.dimsKey, b.dimsKey)
-      || (a.order - b.order)
-    ),
-    pointComparator: pointComparators.deepLow,
-  },
-  {
-    id: 'priority-first-deep-low',
+    id: 'priority-volume-inside',
     sortBoxes: (a, b) => (
       (a.priority - b.priority)
       || (b.volume - a.volume)
@@ -155,22 +71,83 @@ const strategies = [
     ),
     pointComparator: pointComparators.deepLow,
   },
+  {
+    id: 'priority-base-area-inside',
+    sortBoxes: (a, b) => (
+      (a.priority - b.priority)
+      || (b.baseArea - a.baseArea)
+      || (b.height - a.height)
+      || (b.volume - a.volume)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+  {
+    id: 'priority-height-inside',
+    sortBoxes: (a, b) => (
+      (a.priority - b.priority)
+      || (b.height - a.height)
+      || (b.volume - a.volume)
+      || (b.baseArea - a.baseArea)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+  {
+    id: 'priority-longest-side-inside',
+    sortBoxes: (a, b) => (
+      (a.priority - b.priority)
+      || (b.maxSide - a.maxSide)
+      || (b.volume - a.volume)
+      || (b.baseArea - a.baseArea)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+  {
+    id: 'priority-grouped-inside',
+    sortBoxes: (a, b) => (
+      (a.priority - b.priority)
+      || (b.volume - a.volume)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
 ];
 
 
-const resultValue = (placements) => ({
-  volume: placements.reduce((sum, placement) => sum + placement.box.volume, 0),
-  count: placements.length,
-  priorityScore: placements.reduce(
-    (sum, placement) => sum + (11 - placement.box.priority),
-    0,
-  ),
-});
+const resultValue = (placements) => {
+  const priorityVolumes = Array.from({ length: MAX_PRIORITY }, () => 0);
+  placements.forEach((placement) => {
+    const priorityIndex = Math.min(MAX_PRIORITY - 1, Math.max(0, placement.box.priority - 1));
+    priorityVolumes[priorityIndex] += placement.box.volume;
+  });
+  return {
+    volume: placements.reduce((sum, placement) => sum + placement.box.volume, 0),
+    count: placements.length,
+    priorityVolumes,
+    priorityScore: placements.reduce(
+      (sum, placement) => sum + (MAX_PRIORITY + 1 - placement.box.priority),
+      0,
+    ),
+  };
+};
 
 
 const compareResults = (left, right) => {
   if (!left) return -1;
   if (!right) return 1;
+  for (let priorityIndex = 0; priorityIndex < MAX_PRIORITY; priorityIndex += 1) {
+    const difference = (
+      left.value.priorityVolumes[priorityIndex]
+      - right.value.priorityVolumes[priorityIndex]
+    );
+    if (Math.abs(difference) > 1e-9) return difference;
+  }
   if (left.value.volume !== right.value.volume) {
     return left.value.volume - right.value.volume;
   }
@@ -420,6 +397,7 @@ const runStrategy = ({
 /**
  * 确定性三维装箱启发式。
  * 坐标约定：x 为柜宽（左→右），y 为柜深（柜内→柜门），z 为高度（下→上）。
+ * 先按优先级 1→10 分组，同一优先级尽量从柜内深处开始并向门、向上堆叠。
  * 不追求数学证明的最优解；相同输入始终执行相同的排序、候选点和选择规则。
  */
 export const packContainer = ({
@@ -474,7 +452,8 @@ export const packContainer = ({
   }
 
   const orderedPlacements = best.placements.slice().sort((a, b) => (
-    (a.y - b.y)
+    (a.box.priority - b.box.priority)
+    || (a.y - b.y)
     || (a.z - b.z)
     || (a.x - b.x)
     || (a.box.order - b.box.order)

@@ -3,6 +3,7 @@ import {
   DeleteOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
+import { MAX_BOXES } from '../constants.js';
 import { createCargoRow } from '../model.js';
 
 
@@ -90,7 +91,7 @@ function CargoEditor({
           添加货物
         </Button>
         <span className="cl-cargo-helper">
-          最多 500 件 · 长宽高 1–1000 cm · 件数为正整数 · 优先级 1–10（默认 10）
+          最多 {MAX_BOXES} 件 · 长宽高 1–1000 cm · 件数为正整数 · 优先级 1–10（1 最先装，默认 10）
         </span>
       </div>
 

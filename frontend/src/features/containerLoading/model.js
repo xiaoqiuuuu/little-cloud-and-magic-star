@@ -131,7 +131,7 @@ export const parseCargoRow = (row, index = 0) => {
 
   let quantity;
   if (!POSITIVE_INTEGER.test(quantityRaw)) {
-    errors.quantity = '件数必须是 1–500 的正整数';
+    errors.quantity = `件数必须是 1–${MAX_BOXES} 的正整数`;
   } else {
     quantity = Number(quantityRaw);
     if (quantity < 1 || quantity > MAX_BOXES) {
