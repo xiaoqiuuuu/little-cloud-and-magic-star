@@ -294,6 +294,28 @@ const compactDepthGaps = (placements) => {
 };
 
 
+const depthMetrics = (placements) => ({
+  maxDepth: placements.length > 0
+    ? Math.max(...placements.map((placement) => placement.y + placement.dy))
+    : 0,
+  floorArea: placements
+    .filter((placement) => placement.z === 0)
+    .reduce((sum, placement) => sum + placement.dx * placement.dy, 0),
+  columns: new Set(placements.map((placement) => placement.y)).size,
+});
+
+
+const isMoreCompact = (candidate, baseline) => {
+  if (candidate.maxDepth > baseline.maxDepth + 1e-6) return false;
+  if (Math.abs(candidate.maxDepth - baseline.maxDepth) > 1e-6) return true;
+  if (candidate.floorArea < baseline.floorArea - 1e-6) return true;
+  return (
+    Math.abs(candidate.floorArea - baseline.floorArea) <= 1e-6
+    && candidate.columns < baseline.columns
+  );
+};
+
+
 const resultValue = (placements) => {
   const priorityVolumes = Array.from({ length: MAX_PRIORITY }, () => 0);
   placements.forEach((placement) => {
@@ -752,11 +774,15 @@ export const packContainer = ({
     best = best.finishWithSideOrientations();
   }
 
-  // 正放余量仍留下侧放箱时，在柜门末端做一次局部重整：
-  // 最多回退 5 个深度列，每件货物向柜内移动最多 3 列。
-  // 不参考优先级，优先让这一段全部恢复正放。
+  // 柜门末端局部重整：最多回退 5 个深度列、每件货物向柜内最多 3 列。
+  // 有侧放时优先恢复全平放；全平放时尝试把高/大件放到下方、小件放到上方，
+  // 只有深度或占地更紧凑时才采用。两者都不参考优先级。
   const adjustFlatTail = (currentBest) => {
-    if (!currentBest.placements.some((placement) => placement.side)) return null;
+    if (currentBest.placements.length === 0) return null;
+    const hasSide = currentBest.placements.some((placement) => placement.side);
+    const baselineMetrics = hasSide
+      ? null
+      : depthMetrics(compactDepthGaps(currentBest.placements));
     const depthColumns = Array.from(
       new Set(currentBest.placements.map((placement) => placement.y)),
     ).sort((left, right) => left - right);
@@ -766,7 +792,11 @@ export const packContainer = ({
       const tailPlacements = currentBest.placements.filter(
         (placement) => placement.y >= tailMinY,
       );
-      if (!tailPlacements.some((placement) => placement.side)) continue;
+      if (hasSide && !tailPlacements.some((placement) => placement.side)) continue;
+      if (
+        !hasSide
+        && new Set(tailPlacements.map((placement) => placement.box.dimsKey)).size < 2
+      ) continue;
       const fixedPlacements = currentBest.placements.filter(
         (placement) => placement.y < tailMinY,
       );
@@ -783,7 +813,7 @@ export const packContainer = ({
       );
       for (
         let strategyIndex = 0;
-        strategyIndex < flatTailStrategies.length;
+        strategyIndex < (hasSide ? flatTailStrategies.length : 1);
         strategyIndex += 1
       ) {
         const candidate = runStrategy({
@@ -801,6 +831,10 @@ export const packContainer = ({
         if (candidate.placements.some((placement) => placement.side)) continue;
         const compactedPlacements = compactDepthGaps(candidate.placements);
         if (!productsWithinTwoColumns(compactedPlacements)) continue;
+        if (
+          !hasSide
+          && !isMoreCompact(depthMetrics(compactedPlacements), baselineMetrics)
+        ) continue;
         return {
           ...currentBest,
           strategyId: `${currentBest.strategyId}+${candidate.strategyId}`,
