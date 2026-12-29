@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expandBoxes, calculatePackingStats } from '../model.js';
 import { CONTAINER_PRESETS, SUPPORT_MIN_RATIO } from '../constants.js';
-import { packContainer } from './engine.js';
+import { packContainer, packingInternals } from './engine.js';
 
 
 const preset = (id) => CONTAINER_PRESETS.find((item) => item.id === id);
@@ -451,6 +451,81 @@ test('playback shows a lower-priority support before the higher-priority box it 
   assert.equal(low.z, 0);
   assert.equal(low.loadOrder, 1);
   assert.equal(high.loadOrder, 2);
+});
+
+
+test('tail adjustment turns final side rotations into flat placements', () => {
+  const container = { length: 100, width: 120, height: 110 };
+  const boxes = expandBoxes([
+    line({
+      id: 'a',
+      name: '产品1',
+      quantity: 1,
+      length: 60,
+      width: 40,
+      height: 20,
+      priority: 4,
+    }),
+    line({
+      id: 'b',
+      name: '产品1',
+      quantity: 8,
+      length: 60,
+      width: 20,
+      height: 20,
+      priority: 2,
+    }),
+    line({
+      id: 'c',
+      name: '产品4',
+      quantity: 4,
+      length: 50,
+      width: 60,
+      height: 40,
+      priority: 3,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, boxes.length);
+  assert.equal(result.unplaced.length, 0);
+  assert.ok(result.placements.every((placement) => (
+    placement.orientation === 'normal' || placement.orientation === 'rotated'
+  )));
+  assert.match(result.strategyId, /\+flat-tail-/);
+});
+
+
+test('same product pieces cannot leave two or more empty depth columns between them', () => {
+  const item = (name) => ({ name, dimsKey: `${name}-dims` });
+  const placement = (y, name) => ({ y, box: item(name) });
+  assert.equal(
+    packingInternals.productsWithinTwoColumns([
+      placement(0, 'A'),
+      placement(20, 'A'),
+      placement(10, 'B'),
+      placement(30, 'B'),
+    ]),
+    true,
+  );
+  assert.equal(
+    packingInternals.productsWithinTwoColumns([
+      placement(0, 'A'),
+      placement(10, 'A'),
+      placement(20, 'A'),
+      placement(30, 'A'),
+    ]),
+    true,
+  );
+  assert.equal(
+    packingInternals.productsWithinTwoColumns([
+      placement(0, 'A'),
+      placement(30, 'A'),
+      placement(20, 'B'),
+      placement(10, 'C'),
+    ]),
+    false,
+  );
 });
 
 

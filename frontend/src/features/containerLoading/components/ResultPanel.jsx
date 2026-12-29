@@ -42,6 +42,7 @@ function ResultPanel({ result }) {
           <li>单柜、长方体纸箱</li>
           <li>从柜内到柜门逐面堆叠，高优先级优先</li>
           <li>先正放，余货可侧放补位</li>
+          <li>末端最多 3 列可重整为全平放</li>
           <li>{supportRuleText}</li>
         </ul>
       </aside>

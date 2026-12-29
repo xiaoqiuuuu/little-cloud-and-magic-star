@@ -157,6 +157,83 @@ const strategies = [
 ];
 
 
+// 末端重整不使用优先级；用不同尺寸顺序再试一次全正放。
+const flatTailStrategies = [
+  {
+    id: 'flat-tail-height-desc',
+    sortBoxes: (a, b) => (
+      (b.height - a.height)
+      || (b.baseArea - a.baseArea)
+      || (b.volume - a.volume)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+  {
+    id: 'flat-tail-height-asc',
+    sortBoxes: (a, b) => (
+      (a.height - b.height)
+      || (b.baseArea - a.baseArea)
+      || (b.volume - a.volume)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+  {
+    id: 'flat-tail-volume-desc',
+    sortBoxes: (a, b) => (
+      (b.volume - a.volume)
+      || (b.baseArea - a.baseArea)
+      || (b.height - a.height)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+  {
+    id: 'flat-tail-base-area-desc',
+    sortBoxes: (a, b) => (
+      (b.baseArea - a.baseArea)
+      || (b.volume - a.volume)
+      || (b.height - a.height)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+];
+
+
+const productIdentity = (box) => (
+  `${String(box.name ?? '')}\u0000${box.dimsKey}`
+);
+
+
+// 同一产品可以连续占用多列，但相邻两段之间最多只能夹一列。
+const productsWithinTwoColumns = (placements) => {
+  const depthColumns = Array.from(new Set(placements.map((item) => item.y)))
+    .sort((left, right) => left - right);
+  const columnIndex = new Map(
+    depthColumns.map((depth, index) => [depth, index]),
+  );
+  const productColumns = new Map();
+  placements.forEach((item) => {
+    const key = productIdentity(item.box);
+    if (!productColumns.has(key)) productColumns.set(key, new Set());
+    productColumns.get(key).add(columnIndex.get(item.y));
+  });
+  return Array.from(productColumns.values()).every((columns) => {
+    const ordered = Array.from(columns).sort((left, right) => left - right);
+    for (let index = 1; index < ordered.length; index += 1) {
+      if (ordered[index] - ordered[index - 1] > 2) return false;
+    }
+    return true;
+  });
+};
+
+
 const resultValue = (placements) => {
   const priorityVolumes = Array.from({ length: MAX_PRIORITY }, () => 0);
   placements.forEach((placement) => {
@@ -205,9 +282,11 @@ const runStrategy = ({
   onProgress,
   strategyIndex,
   strategyCount,
+  fixedPlacements = [],
+  minY = 0,
 }) => {
   const { width: W, length: L, height: H } = container;
-  const placed = [];
+  const placed = fixedPlacements.slice();
   const topGroups = new Map();
   const points = [];
   const seenPoints = new Set();
@@ -246,7 +325,7 @@ const runStrategy = ({
   };
 
   const addPoint = (x, y, z) => {
-    if (x < 0 || y < 0 || z < 0 || x >= W || y >= L || z >= H) return;
+    if (x < 0 || y < minY || z < 0 || x >= W || y >= L || z >= H) return;
     const key = `${x},${y},${z}`;
     if (seenPoints.has(key)) return;
     seenPoints.add(key);
@@ -255,7 +334,7 @@ const runStrategy = ({
     pushPoint(point);
   };
 
-  addPoint(0, 0, 0);
+  addPoint(0, minY, 0);
 
   const addPointsFor = (placement) => {
     const { x, y, z, dx, dy, dz } = placement;
@@ -276,6 +355,13 @@ const runStrategy = ({
       [x, y + dy, 0],
     ].forEach(([px, py, pz]) => addPoint(px, py, pz));
   };
+
+  fixedPlacements.forEach((placement) => {
+    const top = placement.z + placement.dz;
+    if (!topGroups.has(top)) topGroups.set(top, []);
+    topGroups.get(top).push(placement);
+    addPointsFor(placement);
+  });
 
   const collides = (x, y, z, dx, dy, dz) => {
     for (let index = 0; index < placed.length; index += 1) {
@@ -391,7 +477,7 @@ const runStrategy = ({
   const buildTopAlignmentPoints = (box, orientation) => {
     const anchors = new Map();
     const addAnchor = (x, y, z) => {
-      if (x < 0 || y < 0 || z < 0) return;
+      if (x < 0 || y < minY || z < 0) return;
       if (x + orientation.dx > W || y + orientation.dy > L) return;
       if (z + orientation.dz > H) return;
       const key = `${x},${y},${z}`;
@@ -598,6 +684,57 @@ export const packContainer = ({
     best = best.finishWithSideOrientations();
   }
 
+  // 正放余量仍留下侧放箱时，在柜门末端做一次局部重整：
+  // 最多回退 3 个深度列，允许把末尾箱子向柜内移动最多 2 列。
+  // 不参考优先级，优先让这一段全部恢复正放。
+  const adjustFlatTail = (currentBest) => {
+    if (!currentBest.placements.some((placement) => placement.side)) return null;
+    const depthColumns = Array.from(
+      new Set(currentBest.placements.map((placement) => placement.y)),
+    ).sort((left, right) => left - right);
+    const maxWindow = Math.min(3, depthColumns.length);
+    for (let windowSize = Math.min(2, maxWindow); windowSize <= maxWindow; windowSize += 1) {
+      const tailMinY = depthColumns[depthColumns.length - windowSize];
+      const tailPlacements = currentBest.placements.filter(
+        (placement) => placement.y >= tailMinY,
+      );
+      if (!tailPlacements.some((placement) => placement.side)) continue;
+      const fixedPlacements = currentBest.placements.filter(
+        (placement) => placement.y < tailMinY,
+      );
+      const tailBoxes = tailPlacements.map((placement) => placement.box);
+      for (
+        let strategyIndex = 0;
+        strategyIndex < flatTailStrategies.length;
+        strategyIndex += 1
+      ) {
+        const candidate = runStrategy({
+          container: preparedContainer,
+          boxes: tailBoxes,
+          strategy: flatTailStrategies[strategyIndex],
+          strategyIndex,
+          strategyCount: flatTailStrategies.length,
+          fixedPlacements,
+          minY: tailMinY,
+        });
+        if (candidate.unplaced.length > 0) continue;
+        if (candidate.placements.length !== currentBest.placements.length) continue;
+        if (candidate.placements.some((placement) => placement.side)) continue;
+        if (!productsWithinTwoColumns(candidate.placements)) continue;
+        return {
+          ...currentBest,
+          strategyId: `${currentBest.strategyId}+${candidate.strategyId}`,
+          placements: candidate.placements,
+          value: candidate.value,
+        };
+      }
+    }
+    return null;
+  };
+
+  const flatTailBest = adjustFlatTail(best);
+  if (flatTailBest) best = flatTailBest;
+
   const preferredOrder = best.placements.slice();
   const dependencies = new Map(
     best.placements.map((placement) => [placement, []]),
@@ -689,5 +826,6 @@ export const packContainer = ({
 
 export const packingInternals = {
   COORD_SCALE,
+  productsWithinTwoColumns,
   toCoord,
 };
