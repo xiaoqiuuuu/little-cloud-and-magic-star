@@ -8,10 +8,21 @@ import {
   formatDecimal,
   isBlankCargoRow,
   parseCargoRow,
+  placementOrientationLabel,
   validateCargoRows,
   validateContainerInput,
 } from './model.js';
 import { CONTAINER_PRESETS, PLAN_STATUS } from './constants.js';
+
+
+test('orientation labels cover upright, side, and older saved placements', () => {
+  assert.equal(placementOrientationLabel({ orientation: 'normal' }), '正放');
+  assert.equal(placementOrientationLabel({ orientation: 'rotated' }), '横转');
+  assert.equal(placementOrientationLabel({ orientation: 'side' }), '侧放');
+  assert.equal(placementOrientationLabel({ orientation: 'side-rotated' }), '侧转');
+  assert.equal(placementOrientationLabel({ rotated: true }), '横转');
+  assert.equal(placementOrientationLabel({ rotated: false }), '正放');
+});
 
 
 test('blank rows are ignored while filled rows are parsed', () => {

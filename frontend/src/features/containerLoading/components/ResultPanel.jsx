@@ -41,6 +41,7 @@ function ResultPanel({ result }) {
         <ul>
           <li>单柜、长方体纸箱</li>
           <li>按优先级由内向外堆叠</li>
+          <li>先正放，余货可侧放补位</li>
           <li>{supportRuleText}</li>
         </ul>
       </aside>

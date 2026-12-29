@@ -33,7 +33,14 @@ const assertValidPacking = (container, boxes, result) => {
     assert.ok(placement.y + placement.depth <= container.length + 1e-6);
     assert.ok(placement.z + placement.height <= container.height + 1e-6);
     assert.ok(placement.supportRatio >= SUPPORT_MIN_RATIO - 1e-9);
-    assert.equal(placement.height, boxes.find((box) => box.id === placement.boxId).height);
+    const box = boxes.find((item) => item.id === placement.boxId);
+    const placedSides = [placement.width, placement.depth, placement.height]
+      .sort((left, right) => left - right);
+    const sourceSides = [box.length, box.width, box.height]
+      .sort((left, right) => left - right);
+    placedSides.forEach((value, index) => {
+      assert.ok(Math.abs(value - sourceSides[index]) < 1e-6);
+    });
   }
 
   for (let i = 0; i < result.placements.length; i += 1) {
@@ -71,6 +78,9 @@ test('packs the screenshot-style example and keeps all 120 boxes inside one 40HQ
   assert.equal(stats.status, 'complete');
   assert.ok(Math.abs(stats.loadedVolume - 43.458788) < 1e-6);
   assert.equal(result.placements.length, 120);
+  assert.ok(result.placements.every((placement) => (
+    placement.orientation === 'normal' || placement.orientation === 'rotated'
+  )));
   for (let index = 1; index < result.placements.length; index += 1) {
     assert.ok(
       result.placements[index - 1].priority <= result.placements[index].priority,
@@ -148,6 +158,43 @@ test('tries horizontal rotation when needed', () => {
   assertValidPacking(container, boxes, result);
   assert.ok(result.placements.every((placement) => placement.rotated === true));
   assert.equal(result.placements.length, 2);
+});
+
+
+test('uses a side orientation only for remainder boxes that cannot fit upright', () => {
+  const container = { length: 100, width: 40, height: 100 };
+  const boxes = expandBoxes([
+    line({
+      id: 'upright-fill',
+      quantity: 3,
+      length: 100,
+      width: 10,
+      height: 100,
+      priority: 1,
+    }),
+    line({
+      id: 'side-remainder',
+      quantity: 1,
+      length: 40,
+      width: 40,
+      height: 10,
+      priority: 2,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, boxes.length);
+  const upright = result.placements.filter((placement) => placement.priority === 1);
+  assert.ok(upright.every((placement) => (
+    placement.orientation === 'normal' || placement.orientation === 'rotated'
+  )));
+  const side = result.placements.find((placement) => placement.lineId === 'side-remainder');
+  assert.equal(side.orientation, 'side');
+  assert.equal(side.orientationLabel, '侧放');
+  assert.equal(side.width, 10);
+  assert.equal(side.depth, 40);
+  assert.equal(side.height, 40);
+  assert.equal(side.z, 0);
 });
 
 

@@ -12,6 +12,7 @@ import {
   MAX_PRIORITY,
   MIN_DIMENSION_CM,
   MIN_PRIORITY,
+  ORIENTATION_LABELS,
   PLAN_STATUS,
   SUPPORT_MIN_RATIO,
 } from './constants.js';
@@ -473,3 +474,10 @@ export const summarizePlanForList = (plan) => ({
 
 
 export const supportRuleText = `每个箱子底面至少 ${Math.round(SUPPORT_MIN_RATIO * 100)}% 有支撑`;
+
+
+export const placementOrientationLabel = (placement) => (
+  placement?.orientationLabel
+  || ORIENTATION_LABELS[placement?.orientation]
+  || (placement?.rotated ? ORIENTATION_LABELS.rotated : ORIENTATION_LABELS.normal)
+);

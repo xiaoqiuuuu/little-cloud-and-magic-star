@@ -37,7 +37,7 @@ function CargoEditor({
       <div className="cl-section-head">
         <div>
           <h3>货物清单</h3>
-          <p>纸箱只按平放处理；长、宽、高最多两位小数。</p>
+          <p>先按正放处理，余货可侧放补位；长、宽、高最多两位小数。</p>
         </div>
         <span className="cl-count-pill">
           {lines.length} 行 · {validation.totalBoxes} 件

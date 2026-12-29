@@ -40,5 +40,5 @@ test('excel workbook includes summary, remaining counts and per-piece placement 
   const details = XLSX.utils.sheet_to_json(workbook.Sheets['逐件明细'], { header: 1 });
   assert.equal(details[5][0], '装入顺序');
   assert.equal(details[6][1], '纸箱甲');
-  assert.equal(details[6][10], '正常');
+  assert.equal(details[6][10], '正放');
 });

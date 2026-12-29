@@ -20,6 +20,7 @@ import {
 } from '../constants.js';
 import {
   formatDecimal,
+  placementOrientationLabel,
 } from '../model.js';
 import PackingViewer from './PackingViewer.jsx';
 
@@ -104,7 +105,7 @@ function PackingStage({ container, placements }) {
             <>
               <strong>第 {current.loadOrder} 件</strong>
               <span>{current.name}</span>
-              <span>{current.rotated ? '横转' : '正常'}</span>
+              <span>{placementOrientationLabel(current)}</span>
               <span>摆放 {formatDecimal(current.width, 2)} × {formatDecimal(current.depth, 2)} × {formatDecimal(current.height, 2)} cm</span>
             </>
           ) : (

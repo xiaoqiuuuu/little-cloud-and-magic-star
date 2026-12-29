@@ -6,6 +6,7 @@ import {
   boxVolumeM3,
   formatDateTime,
   formatDecimal,
+  placementOrientationLabel,
   sanitizeFileName,
 } from '../model.js';
 
@@ -138,7 +139,7 @@ export const buildPackingWorkbook = ({
       placement.width,
       placement.depth,
       placement.height,
-      placement.rotated ? '横转' : '正常',
+      placementOrientationLabel(placement),
       placement.x,
       placement.y,
       placement.z,
