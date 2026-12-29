@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { expandBoxes, calculatePackingStats } from '../model.js';
+import { CONTAINER_PRESETS } from '../constants.js';
+import { packContainer } from './engine.js';
+
+
+const preset = (id) => CONTAINER_PRESETS.find((item) => item.id === id);
+
+
+const line = (overrides) => ({
+  id: 'line-1',
+  name: '纸箱',
+  quantity: 1,
+  length: 50,
+  width: 40,
+  height: 30,
+  color: '#4e8fcc',
+  priority: 5,
+  ...overrides,
+});
+
+
+const assertValidPacking = (container, boxes, result) => {
+  const placedIds = new Set();
+  for (const placement of result.placements) {
+    assert.equal(placedIds.has(placement.boxId), false, '每件货只能放一次');
+    placedIds.add(placement.boxId);
+    assert.ok(placement.x >= -1e-7);
+    assert.ok(placement.y >= -1e-7);
+    assert.ok(placement.z >= -1e-7);
+    assert.ok(placement.x + placement.width <= container.width + 1e-6);
+    assert.ok(placement.y + placement.depth <= container.length + 1e-6);
+    assert.ok(placement.z + placement.height <= container.height + 1e-6);
+    assert.ok(placement.supportRatio >= 0.8 - 1e-9);
+    assert.equal(placement.height, boxes.find((box) => box.id === placement.boxId).height);
+  }
+
+  for (let i = 0; i < result.placements.length; i += 1) {
+    for (let j = i + 1; j < result.placements.length; j += 1) {
+      const a = result.placements[i];
+      const b = result.placements[j];
+      const overlap = (
+        a.x < b.x + b.width - 1e-7
+        && a.x + a.width > b.x + 1e-7
+        && a.y < b.y + b.depth - 1e-7
+        && a.y + a.depth > b.y + 1e-7
+        && a.z < b.z + b.height - 1e-7
+        && a.z + a.height > b.z + 1e-7
+      );
+      assert.equal(overlap, false, '货物不能重叠');
+    }
+  }
+};
+
+
+test('packs the screenshot-style example and keeps all 120 boxes inside one 40HQ', () => {
+  const container = preset('40HQ');
+  const boxes = expandBoxes([
+    line({ id: 'hardware', name: '五金配件', quantity: 8, length: 112, width: 108, height: 94, priority: 1 }),
+    line({ id: 'kitchen', name: '厨房用品', quantity: 48, length: 74, width: 56.5, height: 53, priority: 2 }),
+    line({ id: 'textile', name: '家纺套装', quantity: 48, length: 80, width: 56.5, height: 45.5, priority: 3 }),
+    line({ id: 'appliance', name: '小家电', quantity: 8, length: 114, width: 104, height: 124, priority: 4 }),
+    line({ id: 'paint', name: '涂料桶', quantity: 8, length: 55, width: 55, height: 86.5, priority: 5 }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  const stats = calculatePackingStats({ container, boxes, placements: result.placements });
+  assert.equal(stats.totalCount, 120);
+  assert.equal(stats.loadedCount, 120);
+  assert.equal(stats.status, 'complete');
+  assert.ok(Math.abs(stats.loadedVolume - 43.458788) < 1e-6);
+  assert.equal(result.placements.length, 120);
+});
+
+
+test('is deterministic for the same input', () => {
+  const container = preset('20GP');
+  const boxes = expandBoxes([
+    line({ id: 'a', quantity: 9, length: 90, width: 60, height: 40 }),
+    line({ id: 'b', quantity: 7, length: 55, width: 45, height: 35 }),
+    line({ id: 'c', quantity: 5, length: 40, width: 40, height: 75 }),
+  ]);
+  const first = packContainer({ container, boxes });
+  const second = packContainer({ container, boxes });
+  assert.deepEqual(first.placements, second.placements);
+  assert.deepEqual(first.unplaced, second.unplaced);
+});
+
+
+test('allows exactly 80 percent bottom support', () => {
+  const container = { length: 100, width: 60, height: 120 };
+  const boxes = expandBoxes([
+    line({ id: 'base', quantity: 1, length: 70, width: 60, height: 80 }),
+    line({ id: 'top', quantity: 1, length: 87.5, width: 60, height: 30 }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, 2);
+  const top = result.placements.find((placement) => placement.boxId.startsWith('top:'));
+  assert.equal(top.z, 80);
+  assert.ok(Math.abs(top.supportRatio - 0.8) < 1e-9);
+});
+
+
+test('rejects a stacking arrangement whose support is below 80 percent', () => {
+  const container = { length: 100, width: 60, height: 120 };
+  const boxes = expandBoxes([
+    line({ id: 'base', quantity: 1, length: 70, width: 60, height: 80 }),
+    line({ id: 'top', quantity: 1, length: 90, width: 60, height: 50 }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, 1);
+  const unplaced = result.unplaced[0];
+  assert.equal(unplaced.reason, 'no-position');
+});
+
+
+test('tries horizontal rotation when needed', () => {
+  const container = { length: 50, width: 80, height: 40 };
+  const boxes = expandBoxes([
+    line({ id: 'long', quantity: 2, length: 80, width: 30, height: 20 }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.ok(result.placements.every((placement) => placement.rotated === true));
+  assert.equal(result.placements.length, 2);
+});
+
+
+test('reports oversized and partially placed boxes', () => {
+  const container = { length: 100, width: 100, height: 100 };
+  const boxes = expandBoxes([
+    line({ id: 'too-long', quantity: 1, length: 120, width: 20, height: 20 }),
+    line({ id: 'normal', quantity: 10, length: 50, width: 50, height: 50 }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.ok(result.placements.length >= 1);
+  const oversized = result.unplaced.find((item) => item.boxId.startsWith('too-long:'));
+  assert.equal(oversized.reason, 'oversized');
+  const stats = calculatePackingStats({ container, boxes, placements: result.placements });
+  assert.ok(stats.remainingCount > 0);
+  assert.equal(stats.status, 'partial');
+});
+
+
+test('handles a 500 box mixed workload without crossing the limit', () => {
+  const container = preset('40HQ');
+  const lines = [
+    line({ id: 'mix-a', quantity: 160, length: 48, width: 36, height: 30 }),
+    line({ id: 'mix-b', quantity: 140, length: 60, width: 40, height: 35 }),
+    line({ id: 'mix-c', quantity: 100, length: 75, width: 52.5, height: 44 }),
+    line({ id: 'mix-d', quantity: 70, length: 90, width: 62, height: 55 }),
+    line({ id: 'mix-e', quantity: 30, length: 110, width: 88, height: 70 }),
+  ];
+  const boxes = expandBoxes(lines);
+  assert.equal(boxes.length, 500);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.ok(result.placements.length > 0);
+  assert.equal(result.placements.length + result.unplaced.length, 500);
+});

@@ -36,6 +36,7 @@ const VisitStatsPage = lazy(() => import('./pages/VisitStatsPage'));
 const ComponentLibraryPage = lazy(() => import('./pages/ComponentLibraryPage'));
 const XcdhPage = lazy(() => import('./pages/XcdhPage'));
 const XcdhMessageManager = lazy(() => import('./pages/XcdhMessageManager'));
+const ContainerLoadingPage = lazy(() => import('./features/containerLoading/ContainerLoadingPage'));
 
 
 function AdminIndexRedirect() {
@@ -286,6 +287,13 @@ function AppContent() {
                   <RequirePermission permission={PERMISSIONS.XCDH_MESSAGES_MANAGE}>
                     <Suspense fallback={<div className="py-20 text-center text-gray-400">正在加载星愿列表...</div>}>
                       <XcdhMessageManager />
+                    </Suspense>
+                  </RequirePermission>
+                } />
+                <Route path="container-loading" element={
+                  <RequirePermission permission={PERMISSIONS.CONTAINER_LOADING_USE}>
+                    <Suspense fallback={<div className="py-20 text-center text-gray-400">正在加载装柜规划...</div>}>
+                      <ContainerLoadingPage />
                     </Suspense>
                   </RequirePermission>
                 } />

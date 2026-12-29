@@ -1,0 +1,534 @@
+import {
+  FEATURE_VERSION,
+  MAX_BOXES,
+  SUPPORT_MIN_RATIO,
+} from '../constants.js';
+
+
+const COORD_SCALE = 100;
+const RETRY_PASSES = 2;
+const SUPPORT_NUMERATOR = Math.round(SUPPORT_MIN_RATIO * 5);
+const SUPPORT_DENOMINATOR = 5;
+
+
+const toCoord = (value) => Math.round(Number(value) * COORD_SCALE);
+
+
+const compareText = (left, right) => (
+  left < right ? -1 : left > right ? 1 : 0
+);
+
+
+const dimsKey = (box) => (
+  [box.length, box.width, box.height]
+    .map((value) => Number(value).toFixed(2))
+    .sort()
+    .join('x')
+);
+
+
+const prepareBoxes = (boxes) => (Array.isArray(boxes) ? boxes : []).map((box) => {
+  const width = toCoord(box.width);
+  const length = toCoord(box.length);
+  const height = toCoord(box.height);
+  const orientations = [{ dx: width, dy: length, rotated: false }];
+  if (length !== width) {
+    orientations.push({ dx: length, dy: width, rotated: true });
+  }
+  return {
+    ...box,
+    widthInt: width,
+    lengthInt: length,
+    heightInt: height,
+    orientations,
+    volume: Number(box.volume),
+    maxSide: Math.max(box.length, box.width, box.height),
+    baseArea: Number(box.length) * Number(box.width),
+    dimsKey: dimsKey(box),
+  };
+});
+
+
+const pointComparators = {
+  lowBack: (a, b) => (a.z - b.z) || (a.y - b.y) || (a.x - b.x),
+  deepLow: (a, b) => (a.y - b.y) || (a.z - b.z) || (a.x - b.x),
+};
+
+
+const strategies = [
+  {
+    id: 'volume-low-back',
+    sortBoxes: (a, b) => (
+      (b.volume - a.volume)
+      || (a.priority - b.priority)
+      || (b.maxSide - a.maxSide)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.lowBack,
+  },
+  {
+    id: 'volume-deep-low',
+    sortBoxes: (a, b) => (
+      (b.volume - a.volume)
+      || (a.priority - b.priority)
+      || (b.maxSide - a.maxSide)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+  {
+    id: 'base-area-low-back',
+    sortBoxes: (a, b) => (
+      (b.baseArea - a.baseArea)
+      || (b.height - a.height)
+      || (b.volume - a.volume)
+      || (a.priority - b.priority)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.lowBack,
+  },
+  {
+    id: 'same-size-grouped',
+    sortBoxes: (a, b) => (
+      (b.volume - a.volume)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.priority - b.priority)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.lowBack,
+  },
+  {
+    id: 'height-low-back',
+    sortBoxes: (a, b) => (
+      (b.height - a.height)
+      || (b.volume - a.volume)
+      || (a.priority - b.priority)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.lowBack,
+  },
+  {
+    id: 'longest-side-low-back',
+    sortBoxes: (a, b) => (
+      (b.maxSide - a.maxSide)
+      || (b.volume - a.volume)
+      || (a.priority - b.priority)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.lowBack,
+  },
+  {
+    id: 'length-low-back',
+    sortBoxes: (a, b) => (
+      (b.length - a.length)
+      || (b.volume - a.volume)
+      || (a.priority - b.priority)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.lowBack,
+  },
+  {
+    id: 'volume-ascending-deep-low',
+    sortBoxes: (a, b) => (
+      (a.volume - b.volume)
+      || (a.priority - b.priority)
+      || (a.maxSide - b.maxSide)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+  {
+    id: 'priority-first-deep-low',
+    sortBoxes: (a, b) => (
+      (a.priority - b.priority)
+      || (b.volume - a.volume)
+      || (b.maxSide - a.maxSide)
+      || compareText(a.dimsKey, b.dimsKey)
+      || (a.order - b.order)
+    ),
+    pointComparator: pointComparators.deepLow,
+  },
+];
+
+
+const resultValue = (placements) => ({
+  volume: placements.reduce((sum, placement) => sum + placement.box.volume, 0),
+  count: placements.length,
+  priorityScore: placements.reduce(
+    (sum, placement) => sum + (11 - placement.box.priority),
+    0,
+  ),
+});
+
+
+const compareResults = (left, right) => {
+  if (!left) return -1;
+  if (!right) return 1;
+  if (left.value.volume !== right.value.volume) {
+    return left.value.volume - right.value.volume;
+  }
+  if (left.value.count !== right.value.count) {
+    return left.value.count - right.value.count;
+  }
+  if (left.value.priorityScore !== right.value.priorityScore) {
+    return left.value.priorityScore - right.value.priorityScore;
+  }
+  return 0;
+};
+
+
+const runStrategy = ({
+  container,
+  boxes,
+  strategy,
+  onProgress,
+  strategyIndex,
+  strategyCount,
+}) => {
+  const { width: W, length: L, height: H } = container;
+  const placed = [];
+  const topGroups = new Map();
+  const points = [];
+  const seenPoints = new Set();
+
+  const addPoint = (x, y, z) => {
+    if (x < 0 || y < 0 || z < 0 || x >= W || y >= L || z >= H) return;
+    const key = `${x},${y},${z}`;
+    if (seenPoints.has(key)) return;
+    seenPoints.add(key);
+    points.push({ x, y, z });
+  };
+
+  addPoint(0, 0, 0);
+
+  const addPointsFor = (placement) => {
+    const { x, y, z, dx, dy, dz } = placement;
+    [
+      [x + dx, y, z],
+      [x, y + dy, z],
+      [x, y, z + dz],
+      [x + dx, y + dy, z],
+      [x + dx, y, z + dz],
+      [x, y + dy, z + dz],
+      [x + dx, y + dy, z + dz],
+      [0, y, z],
+      [0, y + dy, z],
+      [x, 0, z],
+      [x + dx, 0, z],
+      [x, y, 0],
+      [x + dx, y, 0],
+      [x, y + dy, 0],
+    ].forEach(([px, py, pz]) => addPoint(px, py, pz));
+  };
+
+  const collides = (x, y, z, dx, dy, dz) => {
+    for (let index = 0; index < placed.length; index += 1) {
+      const other = placed[index];
+      if (x >= other.x + other.dx || x + dx <= other.x) continue;
+      if (y >= other.y + other.dy || y + dy <= other.y) continue;
+      if (z >= other.z + other.dz || z + dz <= other.z) continue;
+      return true;
+    }
+    return false;
+  };
+
+  const supportArea = (x, y, z, dx, dy) => {
+    if (z === 0) return dx * dy;
+    const group = topGroups.get(z);
+    if (!group) return 0;
+    let area = 0;
+    for (let index = 0; index < group.length; index += 1) {
+      const other = group[index];
+      const overlapX = Math.max(0, Math.min(x + dx, other.x + other.dx) - Math.max(x, other.x));
+      if (overlapX === 0) continue;
+      const overlapY = Math.max(0, Math.min(y + dy, other.y + other.dy) - Math.max(y, other.y));
+      if (overlapY === 0) continue;
+      area += overlapX * overlapY;
+    }
+    return area;
+  };
+
+  const commit = (box, orientation, point, support) => {
+    const placement = {
+      box,
+      x: point.x,
+      y: point.y,
+      z: point.z,
+      dx: orientation.dx,
+      dy: orientation.dy,
+      dz: box.heightInt,
+      rotated: orientation.rotated,
+      support,
+    };
+    placed.push(placement);
+    const top = placement.z + placement.dz;
+    if (!topGroups.has(top)) topGroups.set(top, []);
+    topGroups.get(top).push(placement);
+    addPointsFor(placement);
+  };
+
+  const bestPlacementAtPoint = (box, point, onlyOrientation = null) => {
+    const candidateOrientations = onlyOrientation
+      ? [onlyOrientation]
+      : box.orientations;
+    let best = null;
+    for (
+      let orientationIndex = 0;
+      orientationIndex < candidateOrientations.length;
+      orientationIndex += 1
+    ) {
+      const orientation = candidateOrientations[orientationIndex];
+      if (
+        point.x + orientation.dx > W
+        || point.y + orientation.dy > L
+        || point.z + box.heightInt > H
+      ) continue;
+      const baseArea = orientation.dx * orientation.dy;
+      const supportedArea = supportArea(
+        point.x,
+        point.y,
+        point.z,
+        orientation.dx,
+        orientation.dy,
+      );
+      if (supportedArea * SUPPORT_DENOMINATOR < baseArea * SUPPORT_NUMERATOR) continue;
+      if (collides(
+        point.x,
+        point.y,
+        point.z,
+        orientation.dx,
+        orientation.dy,
+        box.heightInt,
+      )) continue;
+      const supportRatio = baseArea > 0 ? supportedArea / baseArea : 0;
+      if (
+        !best
+        || supportRatio > best.supportRatio
+        || (supportRatio === best.supportRatio && !orientation.rotated)
+      ) {
+        best = { orientation, point, support: supportRatio };
+      }
+    }
+    return best;
+  };
+
+  const tryPlaceBox = (box) => {
+    const orderedPoints = points.slice().sort(strategy.pointComparator);
+    for (let pointIndex = 0; pointIndex < orderedPoints.length; pointIndex += 1) {
+      const point = orderedPoints[pointIndex];
+      if (point.z > 0 && !topGroups.has(point.z)) continue;
+      const best = bestPlacementAtPoint(box, point);
+      if (best) {
+        commit(box, best.orientation, best.point, best.support);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const buildTopAlignmentPoints = (box, orientation) => {
+    const anchors = new Map();
+    const addAnchor = (x, y, z) => {
+      if (x < 0 || y < 0 || z < 0) return;
+      if (x + orientation.dx > W || y + orientation.dy > L) return;
+      if (z + box.heightInt > H) return;
+      const key = `${x},${y},${z}`;
+      if (!anchors.has(key)) anchors.set(key, { x, y, z });
+    };
+    topGroups.forEach((group, z) => {
+      if (z + box.heightInt > H) return;
+      group.forEach((supportBox) => {
+        const xOptions = [supportBox.x, supportBox.x + supportBox.dx - orientation.dx];
+        const yOptions = [supportBox.y, supportBox.y + supportBox.dy - orientation.dy];
+        xOptions.forEach((x) => {
+          yOptions.forEach((y) => addAnchor(x, y, z));
+        });
+      });
+    });
+    return Array.from(anchors.values()).sort(strategy.pointComparator);
+  };
+
+  const tryPlaceBoxExhaustive = (box) => {
+    if (tryPlaceBox(box)) return true;
+    const orientations = box.orientations.slice().sort(
+      (left, right) => Number(left.rotated) - Number(right.rotated),
+    );
+    for (let orientationIndex = 0; orientationIndex < orientations.length; orientationIndex += 1) {
+      const orientation = orientations[orientationIndex];
+      const anchors = buildTopAlignmentPoints(box, orientation);
+      for (let anchorIndex = 0; anchorIndex < anchors.length; anchorIndex += 1) {
+        const point = anchors[anchorIndex];
+        const best = bestPlacementAtPoint(box, point, orientation);
+        if (best) {
+          commit(box, best.orientation, best.point, best.support);
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const sortedBoxes = boxes.slice().sort(strategy.sortBoxes);
+  let unplaced = [];
+  const progressEvery = Math.max(1, Math.floor(sortedBoxes.length / 40));
+
+  for (let index = 0; index < sortedBoxes.length; index += 1) {
+    const box = sortedBoxes[index];
+    const canFitSomewhere = box.orientations.some((orientation) => (
+      orientation.dx <= W && orientation.dy <= L && box.heightInt <= H
+    ));
+    if (!canFitSomewhere || !tryPlaceBox(box)) {
+      unplaced.push(box);
+    }
+    if (onProgress && ((index + 1) % progressEvery === 0 || index + 1 === sortedBoxes.length)) {
+      onProgress({
+        strategy: strategyIndex + 1,
+        strategies: strategyCount,
+        processed: index + 1,
+        total: sortedBoxes.length,
+      });
+    }
+  }
+
+  for (let pass = 0; pass < RETRY_PASSES && unplaced.length > 0; pass += 1) {
+    const stillUnplaced = [];
+    let moved = false;
+    unplaced.forEach((box) => {
+      if (tryPlaceBoxExhaustive(box)) moved = true;
+      else stillUnplaced.push(box);
+    });
+    unplaced = stillUnplaced;
+    if (!moved) break;
+  }
+
+  return {
+    strategyId: strategy.id,
+    placements: placed,
+    unplaced,
+    value: resultValue(placed),
+  };
+};
+
+
+/**
+ * 确定性三维装箱启发式。
+ * 坐标约定：x 为柜宽（左→右），y 为柜深（柜内→柜门），z 为高度（下→上）。
+ * 不追求数学证明的最优解；相同输入始终执行相同的排序、候选点和选择规则。
+ */
+export const packContainer = ({
+  container,
+  boxes,
+  onProgress,
+  includeStrategySummary = false,
+}) => {
+  if (!container) throw new Error('缺少柜体参数');
+  const preparedContainer = {
+    width: toCoord(container.width),
+    length: toCoord(container.length),
+    height: toCoord(container.height),
+  };
+  if (preparedContainer.width <= 0 || preparedContainer.length <= 0 || preparedContainer.height <= 0) {
+    throw new Error('柜体尺寸必须大于 0');
+  }
+  const sourceBoxes = prepareBoxes(boxes);
+  if (sourceBoxes.length > MAX_BOXES) {
+    throw new Error(`最多支持 ${MAX_BOXES} 个实物纸箱`);
+  }
+  if (sourceBoxes.length === 0) {
+    return {
+      engineVersion: FEATURE_VERSION,
+      strategyId: null,
+      placements: [],
+      unplaced: [],
+    };
+  }
+
+  let best = null;
+  const strategySummary = [];
+  for (let index = 0; index < strategies.length; index += 1) {
+    const candidate = runStrategy({
+      container: preparedContainer,
+      boxes: sourceBoxes,
+      strategy: strategies[index],
+      onProgress,
+      strategyIndex: index,
+      strategyCount: strategies.length,
+    });
+    strategySummary.push({
+      id: candidate.strategyId,
+      loadedCount: candidate.value.count,
+      loadedVolume: candidate.value.volume,
+      priorityScore: candidate.value.priorityScore,
+    });
+    if (!best || compareResults(candidate, best) > 0) {
+      best = candidate;
+    }
+    if (best.placements.length === sourceBoxes.length) break;
+  }
+
+  const orderedPlacements = best.placements.slice().sort((a, b) => (
+    (a.y - b.y)
+    || (a.z - b.z)
+    || (a.x - b.x)
+    || (a.box.order - b.box.order)
+  ));
+
+  const placements = orderedPlacements.map((placement, index) => ({
+    boxId: placement.box.id,
+    lineId: placement.box.lineId,
+    name: placement.box.name,
+    color: placement.box.color,
+    priority: placement.box.priority,
+    loadOrder: index + 1,
+    x: placement.x / COORD_SCALE,
+    y: placement.y / COORD_SCALE,
+    z: placement.z / COORD_SCALE,
+    width: placement.dx / COORD_SCALE,
+    depth: placement.dy / COORD_SCALE,
+    height: placement.dz / COORD_SCALE,
+    sourceLength: placement.box.length,
+    sourceWidth: placement.box.width,
+    sourceHeight: placement.box.height,
+    rotated: placement.rotated,
+    orientation: placement.rotated ? 'rotated' : 'normal',
+    supportRatio: placement.support,
+  }));
+
+  const unplaced = best.unplaced
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map((box) => {
+      const fitsOrientation = box.orientations.some((orientation) => (
+        orientation.dx <= preparedContainer.width
+        && orientation.dy <= preparedContainer.length
+        && box.heightInt <= preparedContainer.height
+      ));
+      return {
+        boxId: box.id,
+        lineId: box.lineId,
+        name: box.name,
+        reason: fitsOrientation ? 'no-position' : 'oversized',
+      };
+    });
+
+  return {
+    engineVersion: FEATURE_VERSION,
+    strategyId: best.strategyId,
+    placements,
+    unplaced,
+    ...(includeStrategySummary ? { strategySummary } : {}),
+  };
+};
+
+
+export const packingInternals = {
+  COORD_SCALE,
+  toCoord,
+};

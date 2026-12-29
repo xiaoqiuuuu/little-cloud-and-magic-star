@@ -9,6 +9,7 @@ export const PERMISSIONS = Object.freeze({
   HOMEPAGE_MANAGE: 'homepage.manage',
   QUIZ_OPERATE: 'quiz.operate',
   XCDH_MESSAGES_MANAGE: 'xcdh_messages.manage',
+  CONTAINER_LOADING_USE: 'container_loading.use',
 });
 
 const BACKEND_PERMISSIONS = [
@@ -20,6 +21,7 @@ const BACKEND_PERMISSIONS = [
   PERMISSIONS.HOMEPAGE_MANAGE,
   PERMISSIONS.ACCOUNTS_MANAGE,
   PERMISSIONS.XCDH_MESSAGES_MANAGE,
+  PERMISSIONS.CONTAINER_LOADING_USE,
 ];
 
 
@@ -72,6 +74,7 @@ export const getDefaultAccessPath = (user) => {
   if (hasPermission(user, PERMISSIONS.QUIZ_ACTIVITIES_MANAGE)) return '/admin/activities';
   if (hasPermission(user, PERMISSIONS.VISIT_STATS_VIEW)) return '/admin/stats';
   if (hasPermission(user, PERMISSIONS.ACCOUNTS_MANAGE)) return '/admin/users';
+  if (hasPermission(user, PERMISSIONS.CONTAINER_LOADING_USE)) return '/admin/container-loading';
   if (hasPermission(user, PERMISSIONS.QUIZ_OPERATE)) return '/quiz';
   return '/admin/login';
 };

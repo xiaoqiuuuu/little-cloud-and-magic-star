@@ -40,6 +40,7 @@
 - ✅ 删除题目
 - ✅ 完整的 CRUD 操作
 - ✅ **Excel 批量导入导出** - 支持批量创建、更新题目（详见 [Excel 格式说明](docs/EXCEL_FORMAT.md)）
+- ✅ **装柜规划** - 单柜 3D 自动排柜、本地保存、PDF/Excel 导出（需要 `container_loading.use` 权限，详见 [装柜规划说明](docs/CONTAINER_LOADING.md)）
 
 ## 项目结构
 

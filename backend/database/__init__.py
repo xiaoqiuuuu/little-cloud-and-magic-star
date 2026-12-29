@@ -76,6 +76,7 @@ from .materials import (
 from .init_db import init_db
 from .rbac import (
     ACCOUNTS_MANAGE,
+    CONTAINER_LOADING_USE,
     CONTENT_ROLES_MANAGE,
     HOMEPAGE_MANAGE,
     MATERIALS_MANAGE,
@@ -179,6 +180,7 @@ __all__ = [
     'HOMEPAGE_MANAGE',
     'QUIZ_OPERATE',
     'XCDH_MESSAGES_MANAGE',
+    'CONTAINER_LOADING_USE',
     'list_permissions',
     'list_access_roles',
     'get_access_role',

@@ -16,6 +16,7 @@ import {
   GlobalOutlined,
   UserOutlined,
   StarOutlined,
+  ContainerOutlined,
 } from '@ant-design/icons';
 import { showSuccess } from '../utils/message';
 import api, { clearAuthSession, getDeduplicated } from '../api';
@@ -44,6 +45,7 @@ const PAGE_TITLES = {
   '/admin/users': '账号与权限',
   '/admin/profile': '个人资料',
   '/admin/xcdh-messages': '星愿管理',
+  '/admin/container-loading': '装柜规划',
 };
 
 function AdminLayout() {
@@ -132,6 +134,10 @@ function AdminLayout() {
     currentUser,
     PERMISSIONS.XCDH_MESSAGES_MANAGE,
   );
+  const canUseContainerLoading = hasPermission(
+    currentUser,
+    PERMISSIONS.CONTAINER_LOADING_USE,
+  );
 
   if (!authLoading && !currentUser) {
     return <Navigate to="/admin/login" replace />;
@@ -195,6 +201,18 @@ function AdminLayout() {
           key: '/admin/stats',
           icon: <BarChartOutlined />,
           label: <Link to="/admin/stats">访问分析</Link>,
+        },
+      ],
+    }] : []),
+    ...(canUseContainerLoading ? [{
+      type: 'group',
+      key: 'logistics-group',
+      label: '物流工具',
+      children: [
+        {
+          key: '/admin/container-loading',
+          icon: <ContainerOutlined />,
+          label: <Link to="/admin/container-loading">装柜规划</Link>,
         },
       ],
     }] : []),
