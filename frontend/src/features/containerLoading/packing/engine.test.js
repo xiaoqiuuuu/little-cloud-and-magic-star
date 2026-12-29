@@ -81,12 +81,6 @@ test('packs the screenshot-style example and keeps all 120 boxes inside one 40HQ
   assert.ok(result.placements.every((placement) => (
     placement.orientation === 'normal' || placement.orientation === 'rotated'
   )));
-  for (let index = 1; index < result.placements.length; index += 1) {
-    assert.ok(
-      result.placements[index - 1].priority <= result.placements[index].priority,
-      '逐件顺序必须先按优先级分组',
-    );
-  }
 });
 
 
@@ -258,6 +252,53 @@ test('a priority-one box is loaded before a larger priority-two box', () => {
   assert.equal(result.placements.length, 1);
   assert.equal(result.placements[0].name, '高优先级小箱');
   assert.equal(result.unplaced[0].name, '低优先级大箱');
+});
+
+
+test('loads each deep working face before moving toward the door', () => {
+  const container = { length: 300, width: 100, height: 100 };
+  const boxes = expandBoxes([
+    line({
+      id: 'base',
+      name: '优先级1底箱',
+      quantity: 2,
+      length: 100,
+      width: 50,
+      height: 60,
+      priority: 1,
+    }),
+    line({
+      id: 'outer',
+      name: '优先级1外箱',
+      quantity: 2,
+      length: 100,
+      width: 50,
+      height: 50,
+      priority: 1,
+    }),
+    line({
+      id: 'top',
+      name: '优先级2顶箱',
+      quantity: 1,
+      length: 100,
+      width: 100,
+      height: 40,
+      priority: 2,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, 5);
+  assert.deepEqual(
+    result.placements.map((placement) => [placement.name, placement.y, placement.z]),
+    [
+      ['优先级1底箱', 0, 0],
+      ['优先级1底箱', 0, 0],
+      ['优先级2顶箱', 0, 60],
+      ['优先级1外箱', 100, 0],
+      ['优先级1外箱', 100, 0],
+    ],
+  );
 });
 
 

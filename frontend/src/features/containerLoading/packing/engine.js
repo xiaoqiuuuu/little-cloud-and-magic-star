@@ -211,13 +211,48 @@ const runStrategy = ({
   const topGroups = new Map();
   const points = [];
   const seenPoints = new Set();
+  const pointHeap = [];
+  const pointLess = (left, right) => strategy.pointComparator(left, right) < 0;
+  const pushPoint = (point) => {
+    let index = pointHeap.length;
+    pointHeap.push(point);
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      if (!pointLess(pointHeap[index], pointHeap[parent])) break;
+      [pointHeap[index], pointHeap[parent]] = [pointHeap[parent], pointHeap[index]];
+      index = parent;
+    }
+  };
+  const popPoint = () => {
+    const first = pointHeap[0];
+    const last = pointHeap.pop();
+    if (pointHeap.length > 0) {
+      pointHeap[0] = last;
+      let index = 0;
+      while (index < pointHeap.length) {
+        const left = index * 2 + 1;
+        const right = left + 1;
+        if (left >= pointHeap.length) break;
+        let child = left;
+        if (right < pointHeap.length && pointLess(pointHeap[right], pointHeap[left])) {
+          child = right;
+        }
+        if (!pointLess(pointHeap[child], pointHeap[index])) break;
+        [pointHeap[index], pointHeap[child]] = [pointHeap[child], pointHeap[index]];
+        index = child;
+      }
+    }
+    return first;
+  };
 
   const addPoint = (x, y, z) => {
     if (x < 0 || y < 0 || z < 0 || x >= W || y >= L || z >= H) return;
     const key = `${x},${y},${z}`;
     if (seenPoints.has(key)) return;
     seenPoints.add(key);
-    points.push({ x, y, z });
+    const point = { x, y, z };
+    points.push(point);
+    pushPoint(point);
   };
 
   addPoint(0, 0, 0);
@@ -398,25 +433,55 @@ const runStrategy = ({
   const sortedBoxes = groupBoxesByProduct(
     boxes.slice().sort(strategy.sortBoxes),
   ).flat();
-  let unplaced = [];
+  const canFitUpright = (box) => box.orientations.some((orientation) => (
+    orientation.dx <= W && orientation.dy <= L && orientation.dz <= H
+  ));
+  let unplaced = sortedBoxes.filter((box) => !canFitUpright(box));
+  const remainingBoxes = sortedBoxes.filter(canFitUpright);
   const progressEvery = Math.max(1, Math.floor(sortedBoxes.length / 40));
 
-  for (let index = 0; index < sortedBoxes.length; index += 1) {
-    const box = sortedBoxes[index];
-    const canFitSomewhere = box.orientations.some((orientation) => (
-      orientation.dx <= W && orientation.dy <= L && orientation.dz <= H
-    ));
-    if (!canFitSomewhere || !tryPlaceBox(box)) {
-      unplaced.push(box);
+  // 从柜内到柜门的实际作业顺序：逐个候选位置作业，在每个位置先尝试
+  // 优先级更高的货物；只有这个位置放不下当前货物时，才由下一优先级补位。
+  while (remainingBoxes.length > 0 && pointHeap.length > 0) {
+    const point = popPoint();
+    if (point.z > 0 && !topGroups.has(point.z)) continue;
+    let selectedIndex = -1;
+    let selectedPlacement = null;
+    for (let index = 0; index < remainingBoxes.length; index += 1) {
+      const box = remainingBoxes[index];
+      const candidate = bestPlacementAtPoint(box, point, box.orientations);
+      if (candidate) {
+        selectedIndex = index;
+        selectedPlacement = candidate;
+        break;
+      }
     }
-    if (onProgress && ((index + 1) % progressEvery === 0 || index + 1 === sortedBoxes.length)) {
+    if (selectedIndex < 0) continue;
+    const [box] = remainingBoxes.splice(selectedIndex, 1);
+    commit(box, selectedPlacement.orientation, selectedPlacement.point, selectedPlacement.support);
+    if (
+      onProgress
+      && (
+        placed.length % progressEvery === 0
+        || remainingBoxes.length === 0
+      )
+    ) {
       onProgress({
         strategy: strategyIndex + 1,
         strategies: strategyCount,
-        processed: index + 1,
+        processed: placed.length,
         total: sortedBoxes.length,
       });
     }
+  }
+  unplaced = unplaced.concat(remainingBoxes);
+  if (onProgress) {
+    onProgress({
+      strategy: strategyIndex + 1,
+      strategies: strategyCount,
+      processed: sortedBoxes.length,
+      total: sortedBoxes.length,
+    });
   }
 
   // 主装入结束后，同一产品的余箱先集中尝试顶部、侧边和夹缝等既有空位；
@@ -474,7 +539,8 @@ const runStrategy = ({
 /**
  * 确定性三维装箱启发式。
  * 坐标约定：x 为柜宽（左→右），y 为柜深（柜内→柜门），z 为高度（下→上）。
- * 先按优先级 1→10 分组，同一优先级尽量从柜内深处开始并向门、向上堆叠。
+ * 从柜内端到柜门逐个位置作业：同一位置先尝试更高优先级，放不下时才由
+ * 下一优先级补位；装满当前深度后再向柜门推进。
  * 不追求数学证明的最优解；相同输入始终执行相同的排序、候选点和选择规则。
  */
 export const packContainer = ({
@@ -532,13 +598,7 @@ export const packContainer = ({
     best = best.finishWithSideOrientations();
   }
 
-  const preferredOrder = best.placements.slice().sort((a, b) => (
-    (a.box.priority - b.box.priority)
-    || (a.z - b.z)
-    || (a.y - b.y)
-    || (a.x - b.x)
-    || (a.box.order - b.box.order)
-  ));
+  const preferredOrder = best.placements.slice();
   const dependencies = new Map(
     best.placements.map((placement) => [placement, []]),
   );
@@ -554,8 +614,8 @@ export const packContainer = ({
     )));
   });
 
-  // 回放和导出按真实承托关系输出：每个箱子必须等它的所有承托箱先显示。
-  // 无承托依赖时仍尽量保持优先级分组和由下到上、由内到门的顺序。
+  // 回放和导出直接使用真实放置顺序；承托关系检查作为最后一道保护，
+  // 确保每个箱子一定等它的全部承托箱先显示。
   const orderedPlacements = [];
   const visitedPlacements = new Set();
   const visitPlacement = (placement) => {
