@@ -543,6 +543,61 @@ test('widened five-column tail adjustment removes a side placement beyond three 
 });
 
 
+test('upright tail is restacked to use vertical space even without any side placement', () => {
+  const container = { length: 160, width: 80, height: 110 };
+  const boxes = expandBoxes([
+    line({
+      id: 'a',
+      name: '产品3',
+      quantity: 1,
+      length: 40,
+      width: 20,
+      height: 40,
+      priority: 4,
+    }),
+    line({
+      id: 'b',
+      name: '产品1',
+      quantity: 9,
+      length: 20,
+      width: 20,
+      height: 50,
+      priority: 4,
+    }),
+    line({
+      id: 'c',
+      name: '产品1',
+      quantity: 6,
+      length: 20,
+      width: 20,
+      height: 20,
+      priority: 1,
+    }),
+    line({
+      id: 'd',
+      name: '产品3',
+      quantity: 9,
+      length: 20,
+      width: 20,
+      height: 20,
+      priority: 2,
+    }),
+  ]);
+  const result = packContainer({ container, boxes });
+  assertValidPacking(container, boxes, result);
+  assert.equal(result.placements.length, boxes.length);
+  assert.equal(result.unplaced.length, 0);
+  assert.ok(result.placements.every((placement) => (
+    placement.orientation === 'normal' || placement.orientation === 'rotated'
+  )));
+  assert.match(result.strategyId, /\+flat-tail-height-desc/);
+  const floorArea = result.placements
+    .filter((placement) => placement.z === 0)
+    .reduce((sum, placement) => sum + placement.width * placement.depth, 0);
+  assert.equal(floorArea, 3600);
+});
+
+
 test('same product pieces cannot leave two or more empty depth columns between them', () => {
   const item = (name) => ({ name, dimsKey: `${name}-dims` });
   const placement = (y, name) => ({ y, box: item(name) });
