@@ -42,6 +42,11 @@ const assertValidPacking = (container, boxes, result) => {
       assert.ok(Math.abs(value - sourceSides[index]) < 1e-6);
     });
   }
+  assert.equal(
+    packingInternals.depthSpanIsContinuous(result.placements),
+    true,
+    '货物列之间不能留下完全空白的深度列',
+  );
 
   for (let i = 0; i < result.placements.length; i += 1) {
     for (let j = i + 1; j < result.placements.length; j += 1) {
@@ -587,6 +592,28 @@ test('packed depth span must stay continuous without a fully empty column', () =
       placement(30, 20),
     ]),
     false,
+  );
+});
+
+
+test('global compaction removes leading and interior depth gaps', () => {
+  const placement = (y, dy, order) => ({
+    y,
+    dy,
+    x: 0,
+    z: 0,
+    box: { order },
+  });
+  const compacted = packingInternals.compactDepthGaps([
+    placement(55, 15, 3),
+    placement(10, 20, 1),
+    placement(40, 10, 2),
+  ]);
+  assert.deepEqual(
+    compacted
+      .map((item) => [item.y, item.y + item.dy])
+      .sort((left, right) => left[0] - right[0]),
+    [[0, 20], [20, 30], [30, 45]],
   );
 });
 

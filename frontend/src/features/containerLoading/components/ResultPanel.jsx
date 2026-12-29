@@ -43,6 +43,7 @@ function ResultPanel({ result }) {
           <li>从柜内到柜门逐面堆叠，高优先级优先</li>
           <li>先正放，余货可侧放补位</li>
           <li>末端最多 5 列可重整为全平放</li>
+          <li>最后整柜向柜内压紧，空位只留柜门端</li>
           <li>{supportRuleText}</li>
         </ul>
       </aside>
