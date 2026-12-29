@@ -16,7 +16,6 @@ ACCOUNTS_MANAGE = "accounts.manage"
 HOMEPAGE_MANAGE = "homepage.manage"
 QUIZ_OPERATE = "quiz.operate"
 XCDH_MESSAGES_MANAGE = "xcdh_messages.manage"
-CONTAINER_LOADING_USE = "container_loading.use"
 
 LEGACY_QUESTION_ADMIN_PERMISSIONS = (
     MATERIALS_MANAGE,
@@ -97,13 +96,6 @@ PERMISSION_DEFINITIONS = (
         "现场操作",
         80,
     ),
-    (
-        CONTAINER_LOADING_USE,
-        "装柜规划",
-        "使用装柜规划页面进行单柜空间规划和本地方案管理。",
-        "物流工具",
-        90,
-    ),
 )
 
 DEFAULT_ACCESS_ROLES = (
@@ -175,6 +167,16 @@ def initialize_rbac(cursor) -> None:
         CREATE INDEX IF NOT EXISTS idx_access_role_permissions_permission
         ON access_role_permissions(permission_key, role_key)
         """
+    )
+    # 「装柜规划」现在只要求登录后台，不再使用单独的权限项。
+    # 清理旧版本初始化时可能写入数据库的权限记录。
+    cursor.execute(
+        "DELETE FROM access_role_permissions WHERE permission_key = ?",
+        ("container_loading.use",),
+    )
+    cursor.execute(
+        "DELETE FROM access_permissions WHERE key = ?",
+        ("container_loading.use",),
     )
 
     existing_permission_keys = {

@@ -134,10 +134,6 @@ function AdminLayout() {
     currentUser,
     PERMISSIONS.XCDH_MESSAGES_MANAGE,
   );
-  const canUseContainerLoading = hasPermission(
-    currentUser,
-    PERMISSIONS.CONTAINER_LOADING_USE,
-  );
 
   if (!authLoading && !currentUser) {
     return <Navigate to="/admin/login" replace />;
@@ -204,7 +200,7 @@ function AdminLayout() {
         },
       ],
     }] : []),
-    ...(canUseContainerLoading ? [{
+    {
       type: 'group',
       key: 'logistics-group',
       label: '物流工具',
@@ -215,7 +211,7 @@ function AdminLayout() {
           label: <Link to="/admin/container-loading">装柜规划</Link>,
         },
       ],
-    }] : []),
+    },
     ...(canManageAccounts ? [{
       type: 'group',
       key: 'system-group',
