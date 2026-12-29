@@ -471,7 +471,7 @@ function ContainerLoadingPage() {
             <h1>装柜规划</h1>
             {dirty && <span className="cl-unsaved-pill">有未保存修改</span>}
           </div>
-          <p>单柜 · 长方体纸箱 · 按优先级由内向外堆叠 · 余货可侧放 · 本地保存</p>
+          <p>单柜 · 长方体纸箱 · 从柜内到柜门逐面堆叠 · 高优先级优先 · 余货可侧放 · 本地保存</p>
           {packing.running && (
             <div className="cl-toolbar__progress">
               <LoadingOutlined spin />

@@ -40,7 +40,7 @@ function ResultPanel({ result }) {
         <p>填写货物的长、宽、高、件数和优先级，点击「自动装柜」后在这里查看利用率和剩余货物。</p>
         <ul>
           <li>单柜、长方体纸箱</li>
-          <li>按优先级由内向外堆叠</li>
+          <li>从柜内到柜门逐面堆叠，高优先级优先</li>
           <li>先正放，余货可侧放补位</li>
           <li>{supportRuleText}</li>
         </ul>
